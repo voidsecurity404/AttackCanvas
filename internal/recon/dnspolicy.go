@@ -198,7 +198,7 @@ func hasPrefixFold(recs []string, prefix string) bool {
 }
 
 func hasMX(ctx context.Context, domain string) (bool, error) {
-	mxs, err := resolver.LookupMX(ctx, domain)
+	mxs, err := resolver.LookupMX(ctx, fqdn(domain))
 	if err != nil && !isNotFound(err) {
 		return false, err
 	}
