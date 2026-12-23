@@ -1,12 +1,15 @@
 package scan
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math/rand"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -58,6 +61,10 @@ func (s InjectionSource) Run(ctx context.Context, c *core.Collector) error {
 		ua:      s.Cfg.HTTPUserAgent,
 		headers: parseHeaders(s.Cfg.RequestHeaders),
 	}
+	// GraphQL introspection is independent of parameter candidates, so probe it
+	// first — an API may expose a GraphQL endpoint and no classic parameters.
+	in.checkGraphQL(ctx)
+
 	cands := in.discover(ctx)
 	if len(cands) == 0 {
 		return nil
@@ -171,12 +178,25 @@ func gapFloor() time.Duration { return 18 * sleepUnit / 10 }
 
 // injCandidate is one parameter of one endpoint to test. params holds every
 // field with its original value; test names the one field being varied.
+// injection encodings: how send() places the payload in the request.
+const (
+	encForm = iota // query string (GET) or x-www-form-urlencoded body (POST)
+	encJSON        // application/json body, payload in a JSON string value
+	encPath        // payload substituted into a URL path segment
+)
+
+// pathMark is the sentinel in a path candidate's template that send() replaces
+// with the (escaped) payload. It is a character no real URL path contains.
+const pathMark = "\x00"
+
 type injCandidate struct {
 	method string // GET or POST
 	action string // scheme://host/path (no query)
 	params url.Values
 	test   string
 	kinds  map[string]bool // candidate kinds from the parameter name (hint only)
+	enc    int             // encForm (default), encJSON or encPath
+	tmpl   string          // for encPath: the full URL with pathMark where the payload goes
 }
 
 func (cand injCandidate) host() string { return hostOf(cand.action) }
@@ -197,7 +217,7 @@ func (in *injector) discover(ctx context.Context) []injCandidate {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		key := cand.method + "|" + cand.action + "|" + strings.Join(names, ",") + "|" + cand.test
+		key := fmt.Sprintf("%d|%s|%s|%s|%s|%s", cand.enc, cand.method, cand.action, cand.tmpl, strings.Join(names, ","), cand.test)
 		if seen[key] {
 			return true
 		}
@@ -221,7 +241,11 @@ func (in *injector) discover(ctx context.Context) []injCandidate {
 			if !validParamName(name) {
 				continue
 			}
-			if !add(injCandidate{"GET", action, q, name, kindSet(name)}) {
+			if !add(injCandidate{method: "GET", action: action, params: q, test: name, kinds: kindSet(name)}) {
+				return out
+			}
+			// An API-style endpoint may take the same input as a JSON body.
+			if apiLike(action) && !add(injCandidate{method: "POST", action: action, params: q, test: name, kinds: kindSet(name), enc: encJSON}) {
 				return out
 			}
 		}
@@ -233,12 +257,98 @@ func (in *injector) discover(ctx context.Context) []injCandidate {
 			if !validParamName(name) || f.submit[name] {
 				continue
 			}
-			if !add(injCandidate{f.method, f.action, f.params, name, kindSet(name)}) {
+			if !add(injCandidate{method: f.method, action: f.action, params: f.params, test: name, kinds: kindSet(name)}) {
+				return out
+			}
+			if apiLike(f.action) && !add(injCandidate{method: "POST", action: f.action, params: f.params, test: name, kinds: kindSet(name), enc: encJSON}) {
+				return out
+			}
+		}
+	}
+
+	// 3. Path parameters: an id-like segment (/users/42, /item/<uuid>) is a
+	// common injection point that carries no query string.
+	for _, u := range in.c.ListByType(graph.NodeURL) {
+		pu, err := url.Parse(u)
+		if err != nil || pu.RawQuery != "" {
+			continue
+		}
+		if (pu.Scheme != "http" && pu.Scheme != "https") || !inScopeURL(in.c, u) {
+			continue
+		}
+		for _, pc := range pathCandidates(pu) {
+			if !add(pc) {
 				return out
 			}
 		}
 	}
 	return out
+}
+
+// apiLike reports whether an endpoint looks like a machine API (so a JSON body
+// is worth trying) from its path alone.
+func apiLike(action string) bool {
+	pu, err := url.Parse(action)
+	if err != nil {
+		return false
+	}
+	p := strings.ToLower(pu.Path)
+	if strings.HasSuffix(p, ".json") {
+		return true
+	}
+	for _, seg := range []string{"/api/", "/api.", "/rest/", "/graphql", "/v1/", "/v2/", "/v3/", "/rpc/", "/jsonrpc"} {
+		if strings.Contains(p, seg) {
+			return true
+		}
+	}
+	return false
+}
+
+// pathCandidates returns one encPath candidate per id-like segment of the URL,
+// each a template with the segment replaced by the payload marker.
+func pathCandidates(pu *url.URL) []injCandidate {
+	segs := strings.Split(pu.Path, "/")
+	var out []injCandidate
+	for i, seg := range segs {
+		if !idLikeSegment(seg) {
+			continue
+		}
+		marked := append(append([]string{}, segs[:i]...), pathMark)
+		marked = append(marked, segs[i+1:]...)
+		tmpl := pu.Scheme + "://" + pu.Host + strings.Join(marked, "/")
+		action := pu.Scheme + "://" + pu.Host + pu.Path
+		out = append(out, injCandidate{
+			method: "GET",
+			action: action,
+			params: url.Values{"path": {seg}},
+			test:   "path",
+			kinds:  map[string]bool{"id": true},
+			enc:    encPath,
+			tmpl:   tmpl,
+		})
+	}
+	return out
+}
+
+var reUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+var reObjectID = regexp.MustCompile(`^[0-9a-fA-F]{24}$`)
+
+// idLikeSegment reports whether a path segment looks like a record identifier
+// worth fuzzing: a number, a UUID or a Mongo ObjectId. Narrow on purpose, so
+// the crawler's ordinary pages (/about, /vulnerabilities/sqli) are left alone.
+func idLikeSegment(seg string) bool {
+	if seg == "" {
+		return false
+	}
+	if reUUID.MatchString(seg) || reObjectID.MatchString(seg) {
+		return true
+	}
+	for _, r := range seg {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true // all digits
 }
 
 func kindSet(name string) map[string]bool {
@@ -426,6 +536,13 @@ func (in *injector) get(ctx context.Context, rawurl string) injResult {
 
 // send issues one request for a candidate with the test parameter set to value.
 func (in *injector) send(ctx context.Context, cand injCandidate, value string) injResult {
+	switch cand.enc {
+	case encJSON:
+		return in.sendJSON(ctx, cand, value)
+	case encPath:
+		return in.sendPath(ctx, cand, value)
+	}
+
 	vals := url.Values{}
 	for k, vs := range cand.params {
 		for _, v := range vs {
@@ -444,6 +561,42 @@ func (in *injector) send(ctx context.Context, cand injCandidate, value string) i
 	} else {
 		req, err = http.NewRequestWithContext(ctx, http.MethodGet, cand.action+"?"+vals.Encode(), nil)
 	}
+	if err != nil {
+		return injResult{}
+	}
+	return in.do(ctx, req)
+}
+
+// sendJSON submits the candidate's parameters as a JSON object, with the tested
+// parameter carrying the payload — how a modern API endpoint takes its input.
+func (in *injector) sendJSON(ctx context.Context, cand injCandidate, value string) injResult {
+	obj := make(map[string]string, len(cand.params))
+	for k := range cand.params {
+		obj[k] = cand.params.Get(k)
+	}
+	obj[cand.test] = value
+	body, err := json.Marshal(obj)
+	if err != nil {
+		return injResult{}
+	}
+	method := cand.method
+	if method == "" || method == "GET" {
+		method = http.MethodPost // JSON bodies ride on POST
+	}
+	req, err := http.NewRequestWithContext(ctx, method, cand.action, bytes.NewReader(body))
+	if err != nil {
+		return injResult{}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return in.do(ctx, req)
+}
+
+// sendPath substitutes the payload into the chosen path segment of the URL. The
+// value is path-escaped so the request stays a valid URL; servers decode it
+// back before routing, so the payload still reaches the handler.
+func (in *injector) sendPath(ctx context.Context, cand injCandidate, value string) injResult {
+	raw := strings.Replace(cand.tmpl, pathMark, url.PathEscape(value), 1)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if err != nil {
 		return injResult{}
 	}
@@ -526,6 +679,9 @@ func (in *injector) test(ctx context.Context, cand injCandidate) {
 		return
 	}
 	if in.checkSQLi(ctx, cand, bl) {
+		return
+	}
+	if in.checkNoSQLi(ctx, cand, bl) {
 		return
 	}
 	in.checkLFI(ctx, cand, bl)

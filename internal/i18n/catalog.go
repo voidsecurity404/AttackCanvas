@@ -379,6 +379,10 @@ var catalog = [][2]string{
 	// --- active vulnerability scanning (SQLi, XSS, LFI, redirect, SSTI, CRLF, cmd injection)
 	{"Отражённый XSS ({})", "Reflected XSS ({})"},
 	{"SQL-инъекция (ошибка базы данных: {})", "SQL injection (database error: {})"},
+	{"NoSQL-инъекция (ошибка базы данных: {})", "NoSQL injection (database error: {})"},
+	{"Параметр «{}» попадает в запрос NoSQL без экранирования: оператор/кавычка вызвали ошибку движка, которой нет на обычной странице.", "The «{}» parameter reaches a NoSQL query without escaping: an operator/quote triggered an engine error that the normal page does not show."},
+	{"GraphQL: включена интроспекция", "GraphQL: introspection enabled"},
+	{"Эндпоинт GraphQL отвечает на запрос интроспекции и раскрывает всю схему API — типы, поля, запросы и мутации. В продакшене интроспекцию следует отключить.", "The GraphQL endpoint answers an introspection query and exposes the whole API schema — types, fields, queries and mutations. Introspection should be disabled in production."},
 	{"SQL-инъекция (булева, шаблон: {})", "SQL injection (boolean-based, pattern: {})"},
 	{"SQL-инъекция (слепая, по времени: {})", "SQL injection (blind, time-based: {})"},
 	{"Обход каталога / чтение файлов (LFI)", "Path traversal / arbitrary file read (LFI)"},
