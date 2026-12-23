@@ -229,6 +229,8 @@ var catalog = [][2]string{
 	{"%s → путей: %d", "%s → paths: %d"},
 	{"фаззинг: хостов %d × путей %d (%s)", "fuzzing: hosts %d × paths %d (%s)"},
 	{"рекурсивный фаззинг: достигнут предел каталогов (%d), глубже не идём", "recursive fuzzing: reached the directory limit (%d), going no deeper"},
+	{"обход: достигнут предел (%d страниц), глубже не идём", "crawl: reached the limit (%d pages), going no deeper"},
+	{"обход: пройдено страниц: %d", "crawl: pages visited: %d"},
 	{"проверено веб-портов: %d", "web ports checked: %d"},
 	{"js-analyze: скриптов {}, эндпоинтов {}, секретов {}", "js-analyze: scripts {}, endpoints {}, secrets {}"},
 	{"Файл раскрывает структуру проекта: файлов {}.", "The file reveals the project structure: {} files."},

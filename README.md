@@ -32,6 +32,10 @@ scan of a made-up company, in your browser, no installation.
   delay before it is reported — a single reflection or error string is never
   enough — so the false-positive rate stays very low. The payloads are
   read-only: they prove the bug without changing data.
+- **Crawls the site** from each live web root, following links and form targets
+  in scope and depth-bounded, so deep pages and their parameters are found and
+  fed to the fuzzer and the injection scanner. It skips logout links, so a scan
+  of an authenticated area (via a session cookie) keeps its session.
 - **Fuzzes paths** with SecLists wordlists and soft-404 calibration, recursively
   descending into the directories it finds (like ffuf's `-recursion`).
 - **Stays polite**: every request to a target goes through one shared per-host

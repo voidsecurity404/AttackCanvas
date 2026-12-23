@@ -98,6 +98,16 @@
         {/if}
       {/if}
       <label class="row">
+        <input type="checkbox" bind:checked={cfg.crawl} />
+        {tr("Обход сайта (переход по ссылкам для поиска страниц и параметров)")}
+      </label>
+      {#if cfg.crawl}
+        <label>{tr("Глубина обхода (1–5)")}
+          <input type="number" min="1" max="5" bind:value={cfg.crawl_depth} /></label>
+        <label>{tr("Предел страниц обхода")}
+          <input type="number" min="10" max="5000" bind:value={cfg.crawl_max_urls} /></label>
+      {/if}
+      <label class="row">
         <input type="checkbox" bind:checked={cfg.subdomain_bruteforce} />
         {tr("Перебор поддоменов (DNS, 5000 имён)")}
       </label>

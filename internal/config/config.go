@@ -26,6 +26,9 @@ type Config struct {
 	FuzzWordlist       string `json:"fuzz_wordlist"`        // builtin name (common|raft-directories|raft-files|combo) or a file path
 	FuzzRecursion      bool   `json:"fuzz_recursion"`       // fuzz inside discovered directories too (ffuf -recursion)
 	FuzzRecursionDepth int    `json:"fuzz_recursion_depth"` // how many directory levels deep to recurse (default 2)
+	Crawl              bool   `json:"crawl"`                // follow links and form targets of live web roots to discover pages and parameters
+	CrawlDepth         int    `json:"crawl_depth"`          // how many link levels deep the crawler follows (default 2)
+	CrawlMaxURLs       int    `json:"crawl_max_urls"`       // the most pages the crawler will fetch per scan (default 200)
 
 	SubdomainBruteforce   bool `json:"subdomain_bruteforce"`   // DNS brute-force of common subdomains
 	SubdomainPermutations bool `json:"subdomain_permutations"` // resolve variations of found subdomains (api → api-dev)
@@ -87,6 +90,9 @@ func Default() Config {
 		FuzzWordlist:       "common",
 		FuzzRecursion:      true,
 		FuzzRecursionDepth: 2,
+		Crawl:              true,
+		CrawlDepth:         2,
+		CrawlMaxURLs:       200,
 
 		SubdomainBruteforce:   true,
 		SubdomainPermutations: true,
@@ -149,6 +155,18 @@ func (c *Config) Normalize() {
 		c.FuzzRecursionDepth = d.FuzzRecursionDepth
 	case c.FuzzRecursionDepth > 4:
 		c.FuzzRecursionDepth = 4 // deeper than this is rarely useful and costly
+	}
+	switch {
+	case c.CrawlDepth <= 0:
+		c.CrawlDepth = d.CrawlDepth
+	case c.CrawlDepth > 5:
+		c.CrawlDepth = 5 // deeper crawls explode in size for little extra coverage
+	}
+	switch {
+	case c.CrawlMaxURLs <= 0:
+		c.CrawlMaxURLs = d.CrawlMaxURLs
+	case c.CrawlMaxURLs > 5000:
+		c.CrawlMaxURLs = 5000 // a hard ceiling so a crawl can never run away
 	}
 	seen := map[string]bool{}
 	scope := make([]string, 0, len(c.ExtraScope))
@@ -223,6 +241,9 @@ func Load() (Config, error) {
 		}
 		if _, ok := raw["fuzz_recursion"]; !ok {
 			cfg.FuzzRecursion = d.FuzzRecursion
+		}
+		if _, ok := raw["crawl"]; !ok {
+			cfg.Crawl = d.Crawl
 		}
 	}
 	cfg.Normalize()

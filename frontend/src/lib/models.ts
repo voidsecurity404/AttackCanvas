@@ -11,6 +11,9 @@ export namespace config {
 	    fuzz_wordlist: string;
 	    fuzz_recursion: boolean;
 	    fuzz_recursion_depth: number;
+	    crawl: boolean;
+	    crawl_depth: number;
+	    crawl_max_urls: number;
 	    subdomain_bruteforce: boolean;
 	    subdomain_permutations: boolean;
 	    zone_transfer: boolean;
@@ -55,6 +58,9 @@ export namespace config {
 	        this.fuzz_wordlist = source["fuzz_wordlist"];
 	        this.fuzz_recursion = source["fuzz_recursion"];
 	        this.fuzz_recursion_depth = source["fuzz_recursion_depth"];
+	        this.crawl = source["crawl"];
+	        this.crawl_depth = source["crawl_depth"];
+	        this.crawl_max_urls = source["crawl_max_urls"];
 	        this.subdomain_bruteforce = source["subdomain_bruteforce"];
 	        this.subdomain_permutations = source["subdomain_permutations"];
 	        this.zone_transfer = source["zone_transfer"];

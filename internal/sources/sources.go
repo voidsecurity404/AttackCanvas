@@ -46,6 +46,7 @@ func Build(cfg config.Config, consent bool, store *cve.Store) []core.Source {
 			scan.HTTPSource{Cfg: cfg},
 			scan.WebPortsSource{Cfg: cfg},
 			scan.RobotsSource{Cfg: cfg},
+			scan.CrawlSource{Cfg: cfg},
 			scan.FuzzSource{Cfg: cfg},
 			scan.TLSSource{Cfg: cfg},
 			scan.JARMSource{Cfg: cfg},
