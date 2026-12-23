@@ -36,6 +36,11 @@ export namespace config {
 	    bucket_checks: boolean;
 	    vuln_scan: boolean;
 	    request_headers: string[];
+	    login_url: string;
+	    login_username: string;
+	    login_password: string;
+	    login_user_field: string;
+	    login_pass_field: string;
 	    jarm: boolean;
 	    ai_provider: string;
 	    ai_key: string;
@@ -83,6 +88,11 @@ export namespace config {
 	        this.bucket_checks = source["bucket_checks"];
 	        this.vuln_scan = source["vuln_scan"];
 	        this.request_headers = source["request_headers"];
+	        this.login_url = source["login_url"];
+	        this.login_username = source["login_username"];
+	        this.login_password = source["login_password"];
+	        this.login_user_field = source["login_user_field"];
+	        this.login_pass_field = source["login_pass_field"];
 	        this.jarm = source["jarm"];
 	        this.ai_provider = source["ai_provider"];
 	        this.ai_key = source["ai_key"];

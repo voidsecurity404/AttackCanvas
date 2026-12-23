@@ -41,6 +41,7 @@ func Build(cfg config.Config, consent bool, store *cve.Store) []core.Source {
 	}
 	if consent {
 		list = append(list,
+			scan.LoginSource{Cfg: cfg}, // runs first: establishes a session for the rest
 			scan.NmapSource{Cfg: cfg},
 			scan.PortScanSource{Cfg: cfg},
 			scan.HTTPSource{Cfg: cfg},

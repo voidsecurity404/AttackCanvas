@@ -59,7 +59,7 @@ func (s InjectionSource) Run(ctx context.Context, c *core.Collector) error {
 	in := &injector{
 		c:       c,
 		ua:      s.Cfg.HTTPUserAgent,
-		headers: parseHeaders(s.Cfg.RequestHeaders),
+		headers: withAuthCookie(parseHeaders(s.Cfg.RequestHeaders), c.AuthCookie()),
 	}
 	// GraphQL introspection is independent of parameter candidates, so probe it
 	// first — an API may expose a GraphQL endpoint and no classic parameters.

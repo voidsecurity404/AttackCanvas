@@ -1,0 +1,292 @@
+package scan
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"strings"
+	"time"
+
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+
+	htmlpkg "golang.org/x/net/html"
+)
+
+// LoginSource performs a form login before the rest of the scan, so that the
+// crawler and the injection scanner reach pages behind authentication. It
+// fetches the login form (carrying across any hidden/CSRF fields), submits the
+// configured credentials, and stores the resulting session cookie on the shared
+// collector for every later source to use. It runs in the first stage, so the
+// cookie is set before probing, crawling or injection.
+type LoginSource struct {
+	Cfg config.Config
+}
+
+func (LoginSource) Name() string                  { return "login" }
+func (LoginSource) Stage() core.Stage             { return core.StageDiscovery }
+func (s LoginSource) Applicable(core.Target) bool { return s.Cfg.LoginURL != "" }
+
+func (s LoginSource) Run(ctx context.Context, c *core.Collector) error {
+	ctx = withScope(ctx, c)
+	loginURL := s.Cfg.LoginURL
+	if !inScopeURL(c, loginURL) {
+		c.Log(core.LogWarn, "вход: URL формы логина вне области сканирования — пропуск")
+		return nil
+	}
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return nil
+	}
+	client := &http.Client{
+		Timeout:   20 * time.Second,
+		Transport: baseTransport, // scoped dialer via ctx; follows redirects to keep the session
+		Jar:       jar,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
+	}
+
+	// 1. Fetch the login page and read its form (hidden fields included).
+	form, err := s.fetchLoginForm(ctx, client, loginURL)
+	if err != nil {
+		c.Log(core.LogWarn, "вход: не удалось получить форму логина: "+err.Error())
+		return nil
+	}
+
+	// 2. Fill the credentials into the form's own fields.
+	userField, passField := s.pickFields(form)
+	if passField == "" {
+		c.Log(core.LogWarn, "вход: на странице не найдено поле пароля — пропуск")
+		return nil
+	}
+	form.values.Set(userField, s.Cfg.LoginUsername)
+	form.values.Set(passField, s.Cfg.LoginPassword)
+
+	// 3. Submit the form and read where it landed.
+	landing, err := s.submit(ctx, client, form)
+	if err != nil {
+		c.Log(core.LogWarn, "вход: отправка формы не удалась: "+err.Error())
+		return nil
+	}
+
+	// 4. Collect the session cookies the server set and hand them to the scan.
+	pu, _ := url.Parse(loginURL)
+	var parts []string
+	for _, ck := range jar.Cookies(pu) {
+		parts = append(parts, ck.Name+"="+ck.Value)
+	}
+	if len(parts) == 0 {
+		c.Log(core.LogWarn, "вход: сервер не выдал cookie сессии — вход, вероятно, не удался")
+		return nil
+	}
+	cookie := strings.Join(parts, "; ")
+
+	// 5. Verify the login took: the page the submit landed on should no longer
+	// show a password field (a failed login re-renders the form). We check the
+	// submit's own response, not a fresh GET of the login URL — many sites keep
+	// serving the login form at that URL even to an authenticated session.
+	if doc, perr := htmlpkg.Parse(strings.NewReader(landing)); perr == nil && hasPasswordInput(doc) {
+		c.Log(core.LogWarn, "вход: после отправки всё ещё видна форма логина — проверьте логин/пароль")
+		return nil
+	}
+	c.SetAuthCookie(cookie)
+	c.Log(core.LogInfo, fmt.Sprintf("вход выполнен: сессия установлена (cookie: %d)", len(parts)))
+	return nil
+}
+
+// loginForm is a login form found on the page: where to submit it, how, and the
+// values of all its fields (so hidden CSRF tokens are carried back unchanged).
+type loginForm struct {
+	action string
+	method string
+	values url.Values
+	fields []formField
+}
+
+type formField struct {
+	name string
+	typ  string
+}
+
+func (s LoginSource) fetchLoginForm(ctx context.Context, client *http.Client, loginURL string) (*loginForm, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, loginURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", s.Cfg.HTTPUserAgent)
+	for name, value := range parseHeaders(s.Cfg.RequestHeaders) {
+		req.Header.Set(name, value)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, injBodyLimit))
+	doc, err := htmlpkg.Parse(strings.NewReader(string(body)))
+	if err != nil {
+		return nil, err
+	}
+	base := resp.Request.URL // final URL after redirects, for resolving the action
+
+	var found *loginForm
+	var walk func(*htmlpkg.Node)
+	walk = func(n *htmlpkg.Node) {
+		if found != nil {
+			return
+		}
+		if n.Type == htmlpkg.ElementNode && n.Data == "form" {
+			if f := collectLoginForm(n, base); f != nil {
+				found = f
+				return
+			}
+		}
+		for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+			walk(ch)
+		}
+	}
+	walk(doc)
+	if found == nil {
+		return nil, fmt.Errorf("форма логина не найдена")
+	}
+	return found, nil
+}
+
+// collectLoginForm reads a <form> into a loginForm, but only if it holds a
+// password field (that is what makes it a login form).
+func collectLoginForm(n *htmlpkg.Node, base *url.URL) *loginForm {
+	f := &loginForm{method: "POST", values: url.Values{}}
+	if m := strings.ToUpper(attr(n, "method")); m == "GET" || m == "POST" {
+		f.method = m
+	}
+	action := attr(n, "action")
+	if action == "" {
+		f.action = base.String()
+	} else if ref, err := url.Parse(action); err == nil {
+		f.action = base.ResolveReference(ref).String()
+	} else {
+		f.action = base.String()
+	}
+
+	hasPassword := false
+	var walk func(*htmlpkg.Node)
+	walk = func(x *htmlpkg.Node) {
+		if x.Type == htmlpkg.ElementNode && (x.Data == "input" || x.Data == "textarea" || x.Data == "select") {
+			name := attr(x, "name")
+			typ := strings.ToLower(attr(x, "type"))
+			if name != "" {
+				f.fields = append(f.fields, formField{name: name, typ: typ})
+				f.values.Set(name, attr(x, "value")) // default/hidden value (CSRF token etc.)
+				if typ == "password" {
+					hasPassword = true
+				}
+			}
+		}
+		for ch := x.FirstChild; ch != nil; ch = ch.NextSibling {
+			walk(ch)
+		}
+	}
+	walk(n)
+	if !hasPassword {
+		return nil
+	}
+	return f
+}
+
+// pickFields chooses which form fields receive the username and password,
+// honouring the configured names and otherwise autodetecting them.
+func (s LoginSource) pickFields(f *loginForm) (userField, passField string) {
+	passField = s.Cfg.LoginPassField
+	userField = s.Cfg.LoginUserField
+	for _, fl := range f.fields {
+		if passField == "" && fl.typ == "password" {
+			passField = fl.name
+		}
+	}
+	if userField == "" {
+		// The text/email field that is not the password — prefer a telling name.
+		for _, fl := range f.fields {
+			if fl.name == passField {
+				continue
+			}
+			if fl.typ == "text" || fl.typ == "email" || fl.typ == "" {
+				n := strings.ToLower(fl.name)
+				if strings.Contains(n, "user") || strings.Contains(n, "email") || strings.Contains(n, "login") || strings.Contains(n, "name") {
+					userField = fl.name
+					break
+				}
+				if userField == "" {
+					userField = fl.name // fall back to the first such field
+				}
+			}
+		}
+	}
+	if userField == "" {
+		userField = "username"
+	}
+	return userField, passField
+}
+
+// submit sends the filled login form and returns the body of the page it landed
+// on (after any redirects), so the caller can tell a successful login from a
+// re-rendered login form.
+func (s LoginSource) submit(ctx context.Context, client *http.Client, f *loginForm) (string, error) {
+	var req *http.Request
+	var err error
+	if f.method == "GET" {
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, f.action+"?"+f.values.Encode(), nil)
+	} else {
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, f.action, strings.NewReader(f.values.Encode()))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", s.Cfg.HTTPUserAgent)
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, injBodyLimit))
+	resp.Body.Close()
+	return string(body), nil
+}
+
+func hasPasswordInput(n *htmlpkg.Node) bool {
+	if n.Type == htmlpkg.ElementNode && n.Data == "input" && strings.ToLower(attr(n, "type")) == "password" {
+		return true
+	}
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		if hasPasswordInput(ch) {
+			return true
+		}
+	}
+	return false
+}
+
+// withAuthCookie merges a session cookie (from the login step) into a header
+// map, appending to any Cookie the user already set.
+func withAuthCookie(headers map[string]string, cookie string) map[string]string {
+	if cookie == "" {
+		return headers
+	}
+	if headers == nil {
+		headers = map[string]string{}
+	}
+	if existing := headers["Cookie"]; existing != "" {
+		headers["Cookie"] = existing + "; " + cookie
+	} else {
+		headers["Cookie"] = cookie
+	}
+	return headers
+}

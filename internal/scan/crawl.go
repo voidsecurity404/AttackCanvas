@@ -48,7 +48,7 @@ func (s CrawlSource) Run(ctx context.Context, c *core.Collector) error {
 		budget = crawlDefaultMax
 	}
 	nodeCap := budget * 4 // bound how much the crawl can grow the graph
-	hdrs := parseHeaders(s.Cfg.RequestHeaders)
+	hdrs := withAuthCookie(parseHeaders(s.Cfg.RequestHeaders), c.AuthCookie())
 	ctx = withScope(ctx, c)
 
 	type item struct {

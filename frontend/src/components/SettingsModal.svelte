@@ -221,6 +221,19 @@
       <label>{tr("Заголовки запросов (по одному в строке, напр. Cookie: session=… — для сканирования за авторизацией)")}
         <textarea rows="2" bind:value={headersText} placeholder="Cookie: PHPSESSID=…; security=low"></textarea></label>
 
+      <label>{tr("Автоматический вход — URL формы логина (необязательно; оставьте пустым, чтобы не входить)")}
+        <input type="text" bind:value={cfg.login_url} placeholder="http://site/login" /></label>
+      {#if cfg.login_url}
+        <label>{tr("Логин / имя пользователя")}
+          <input type="text" bind:value={cfg.login_username} /></label>
+        <label>{tr("Пароль")}
+          <input type="password" bind:value={cfg.login_password} /></label>
+        <label>{tr("Имя поля логина (необязательно, определяется автоматически)")}
+          <input type="text" bind:value={cfg.login_user_field} placeholder="username" /></label>
+        <label>{tr("Имя поля пароля (необязательно, определяется автоматически)")}
+          <input type="text" bind:value={cfg.login_pass_field} placeholder="password" /></label>
+      {/if}
+
       <h3 class="settings-group">{tr("Внешняя программа (необязательно)")}</h3>
       <label class="row">
         <input type="checkbox" bind:checked={cfg.nuclei} />

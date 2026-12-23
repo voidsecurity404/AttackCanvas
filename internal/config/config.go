@@ -46,6 +46,14 @@ type Config struct {
 	RateLimitPerHost int      `json:"rate_limit_per_host"` // max requests/sec per host for fuzz/brute; 0 = internal default
 	RequestHeaders   []string `json:"request_headers"`     // extra request headers ("Name: value"), e.g. a session Cookie, for scanning authenticated areas
 
+	// Automatic form login: when LoginURL and credentials are set, the scanner
+	// logs in first and carries the resulting session cookie through the scan.
+	LoginURL       string `json:"login_url"`        // URL of the login form (GET fetches it, POST submits it)
+	LoginUsername  string `json:"login_username"`   // username/email value to submit
+	LoginPassword  string `json:"login_password"`   // password value to submit
+	LoginUserField string `json:"login_user_field"` // username field name (default: autodetected, else "username")
+	LoginPassField string `json:"login_pass_field"` // password field name (default: autodetected, else "password")
+
 	// Optional API keys (empty = source skipped, same as SecurityTrails/VirusTotal).
 	ShodanKey    string `json:"shodan_key"`
 	CensysID     string `json:"censys_id"`     // Censys Search API v2 API ID
@@ -128,6 +136,7 @@ func (c *Config) Normalize() {
 		&c.FuzzWordlist, &c.StatusCodes, &c.ShodanKey, &c.CensysID, &c.CensysSecret,
 		&c.HIBPKey, &c.GitHubToken, &c.URLScanKey, &c.OTXKey, &c.TelegramToken, &c.TelegramChatID, &c.WebhookURL, &c.ProxyURL,
 		&c.AIProvider, &c.AIKey, &c.AIModel, &c.AILocalURL,
+		&c.LoginURL, &c.LoginUsername, &c.LoginUserField, &c.LoginPassField,
 	} {
 		trim(p)
 	}
