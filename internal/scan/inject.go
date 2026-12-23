@@ -1,0 +1,555 @@
+package scan
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"math/rand"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	htmlpkg "golang.org/x/net/html"
+
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
+)
+
+// InjectionSource actively tests discovered parameters and HTML forms for
+// injection vulnerabilities: reflected XSS, SQL injection, path traversal / LFI,
+// open redirect, server-side template injection, CRLF/header injection and OS
+// command injection.
+//
+// Every finding is CONFIRMED before it is reported — a differential comparison,
+// an out-of-context content match, a scaling time delay or an exact reflected
+// break-out — so the false-positive rate is kept very low. A single reflection
+// or a single error string is never enough on its own.
+//
+// The payloads are strictly read-only: they prove a vulnerability (a boolean
+// comparison, a short sleep, a file read of /etc/passwd, an arithmetic result)
+// without changing data or running a destructive statement. Active; gated on
+// consent, the VulnScan toggle and the scan scope.
+type InjectionSource struct{ Cfg config.Config }
+
+func (InjectionSource) Name() string      { return "vuln-scan" }
+func (InjectionSource) Stage() core.Stage { return core.StagePost }
+
+func (s InjectionSource) Applicable(core.Target) bool { return s.Cfg.VulnScan }
+
+// Budget caps for one scan, so a target with thousands of parameters can never
+// turn the scanner into a flood.
+const (
+	injMaxCandidates = 160  // distinct (endpoint, parameter) pairs tested
+	injMaxRequests   = 6000 // hard ceiling on requests across the whole source
+	injWorkers       = 6    // candidates tested in parallel
+	injFormPages     = 25   // pages fetched to harvest <form> inputs
+	injBodyLimit     = 512 << 10
+)
+
+func (s InjectionSource) Run(ctx context.Context, c *core.Collector) error {
+	ctx = withScope(ctx, c) // redirects and dials never leave the scope
+	in := &injector{
+		c:       c,
+		ua:      s.Cfg.HTTPUserAgent,
+		limiter: newHostLimiter(s.Cfg.RateLimitPerHost),
+	}
+	cands := in.discover(ctx)
+	if len(cands) == 0 {
+		return nil
+	}
+	c.Log(core.LogInfo, fmt.Sprintf("проверка уязвимостей: параметров к проверке %d", len(cands)))
+
+	sem := make(chan struct{}, injWorkers)
+	var wg sync.WaitGroup
+	for _, cand := range cands {
+		if ctx.Err() != nil || in.overBudget() {
+			break
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(cand injCandidate) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			if ctx.Err() == nil && !in.overBudget() {
+				in.test(ctx, cand)
+				c.Flush()
+			}
+		}(cand)
+	}
+	wg.Wait()
+	c.Log(core.LogInfo, fmt.Sprintf("проверка уязвимостей: отправлено запросов %d", in.requests.Load()))
+	return nil
+}
+
+// injector carries the shared state of one run.
+type injector struct {
+	c        *core.Collector
+	ua       string
+	limiter  *hostLimiter
+	requests atomic.Int64
+	mu       sync.Mutex // serialises Finding/Evidence writes to the collector
+}
+
+func (in *injector) overBudget() bool { return in.requests.Load() >= injMaxRequests }
+
+// sleepUnit is how long one unit of a time-based payload's requested delay takes
+// on the server. It is time.Second in production; tests shrink it so the
+// time-based SQLi/command-injection checks run in a fraction of a second while
+// exercising the exact same scaling logic.
+var sleepUnit = time.Second
+
+// gapFloor is the minimum difference between the long and short time-based
+// probes that still counts as "the delay scaled with the request".
+func gapFloor() time.Duration { return 18 * sleepUnit / 10 }
+
+// injCandidate is one parameter of one endpoint to test. params holds every
+// field with its original value; test names the one field being varied.
+type injCandidate struct {
+	method string // GET or POST
+	action string // scheme://host/path (no query)
+	params url.Values
+	test   string
+	kinds  map[string]bool // candidate kinds from the parameter name (hint only)
+}
+
+func (cand injCandidate) host() string { return hostOf(cand.action) }
+
+// orig is the parameter's original value.
+func (cand injCandidate) orig() string { return cand.params.Get(cand.test) }
+
+// ----------------------------------------------------------------- discovery
+
+// discover gathers candidates from query strings of discovered URLs and from
+// HTML forms on live pages, de-duplicated and capped.
+func (in *injector) discover(ctx context.Context) []injCandidate {
+	seen := map[string]bool{}
+	var out []injCandidate
+	add := func(cand injCandidate) bool {
+		names := make([]string, 0, len(cand.params))
+		for n := range cand.params {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		key := cand.method + "|" + cand.action + "|" + strings.Join(names, ",") + "|" + cand.test
+		if seen[key] {
+			return true
+		}
+		seen[key] = true
+		out = append(out, cand)
+		return len(out) < injMaxCandidates
+	}
+
+	// 1. Query parameters of every discovered URL.
+	for _, u := range in.c.ListByType(graph.NodeURL) {
+		pu, err := url.Parse(u)
+		if err != nil || pu.RawQuery == "" {
+			continue
+		}
+		if (pu.Scheme != "http" && pu.Scheme != "https") || !inScopeURL(in.c, u) {
+			continue
+		}
+		q := pu.Query()
+		action := pu.Scheme + "://" + pu.Host + pu.Path
+		for name := range q {
+			if !validParamName(name) {
+				continue
+			}
+			if !add(injCandidate{"GET", action, q, name, kindSet(name)}) {
+				return out
+			}
+		}
+	}
+
+	// 2. HTML forms on live pages.
+	for _, f := range in.discoverForms(ctx) {
+		for name := range f.params {
+			if !validParamName(name) {
+				continue
+			}
+			if !add(injCandidate{f.method, f.action, f.params, name, kindSet(name)}) {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+func kindSet(name string) map[string]bool {
+	m := map[string]bool{}
+	for _, k := range classifyParam(name) {
+		m[k] = true
+	}
+	return m
+}
+
+// htmlForm is a parsed <form> with its default field values.
+type htmlForm struct {
+	method string
+	action string
+	params url.Values
+}
+
+// discoverForms fetches live pages and extracts their forms. Pages are the live
+// web roots plus a capped number of discovered same-scope HTML pages.
+func (in *injector) discoverForms(ctx context.Context) []htmlForm {
+	pages := liveBaseURLs(in.c)
+	for _, u := range in.c.ListByType(graph.NodeURL) {
+		if len(pages) >= injFormPages {
+			break
+		}
+		n, ok := in.c.GetNode(graph.NodeURL, u)
+		if !ok {
+			continue
+		}
+		if archived, _ := n.Props["archived"].(bool); archived {
+			continue
+		}
+		if _, hasStatus := n.Props["status"]; !hasStatus {
+			continue
+		}
+		pu, err := url.Parse(u)
+		if err != nil || pu.RawQuery != "" || !looksLikePage(pu.Path) {
+			continue
+		}
+		pages = append(pages, u)
+	}
+
+	seen := map[string]bool{}
+	var forms []htmlForm
+	for _, page := range pages {
+		if ctx.Err() != nil || len(forms) >= injFormPages {
+			break
+		}
+		if !inScopeURL(in.c, page) {
+			continue
+		}
+		res := in.get(ctx, page)
+		if !res.ok || !strings.Contains(strings.ToLower(res.header.Get("Content-Type")), "html") && res.header.Get("Content-Type") != "" {
+			continue
+		}
+		for _, f := range parseForms(page, res.body) {
+			names := make([]string, 0, len(f.params))
+			for n := range f.params {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			key := f.method + "|" + f.action + "|" + strings.Join(names, ",")
+			if seen[key] || len(f.params) == 0 {
+				continue
+			}
+			seen[key] = true
+			forms = append(forms, f)
+		}
+	}
+	return forms
+}
+
+// looksLikePage reports whether a path is a fetchable HTML page rather than a
+// static asset (image, script, style, font, archive).
+func looksLikePage(path string) bool {
+	path = strings.ToLower(path)
+	dot := strings.LastIndexByte(path, '.')
+	slash := strings.LastIndexByte(path, '/')
+	if dot <= slash {
+		return true // no extension in the last segment
+	}
+	switch path[dot:] {
+	case ".js", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2",
+		".ttf", ".map", ".json", ".xml", ".pdf", ".zip", ".gz", ".mp4", ".webp":
+		return false
+	}
+	return true
+}
+
+// parseForms extracts every form of an HTML page with its default inputs.
+func parseForms(pageURL, body string) []htmlForm {
+	doc, err := htmlpkg.Parse(strings.NewReader(body))
+	if err != nil {
+		return nil
+	}
+	var forms []htmlForm
+	var walk func(*htmlpkg.Node)
+	walk = func(n *htmlpkg.Node) {
+		if n.Type == htmlpkg.ElementNode && n.Data == "form" {
+			forms = append(forms, collectForm(pageURL, n))
+		}
+		for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+			walk(ch)
+		}
+	}
+	walk(doc)
+	return forms
+}
+
+func collectForm(pageURL string, form *htmlpkg.Node) htmlForm {
+	f := htmlForm{method: "GET", action: pageURL, params: url.Values{}}
+	for _, a := range form.Attr {
+		switch strings.ToLower(a.Key) {
+		case "method":
+			if strings.EqualFold(a.Val, "post") {
+				f.method = "POST"
+			}
+		case "action":
+			if abs := absURL(pageURL, strings.TrimSpace(a.Val)); abs != "" {
+				if u, err := url.Parse(abs); err == nil {
+					u.RawQuery, u.Fragment = "", ""
+					f.action = u.String()
+				}
+			}
+		}
+	}
+	var walk func(*htmlpkg.Node)
+	walk = func(n *htmlpkg.Node) {
+		if n.Type == htmlpkg.ElementNode {
+			switch n.Data {
+			case "input", "textarea", "select":
+				name, value, typ := "", "", ""
+				for _, a := range n.Attr {
+					switch strings.ToLower(a.Key) {
+					case "name":
+						name = a.Val
+					case "value":
+						value = a.Val
+					case "type":
+						typ = strings.ToLower(a.Val)
+					}
+				}
+				if name != "" && typ != "submit" && typ != "button" && typ != "image" && typ != "file" && typ != "reset" {
+					if value == "" {
+						value = "1"
+					}
+					f.params.Set(name, value)
+				}
+			}
+		}
+		for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+			walk(ch)
+		}
+	}
+	walk(form)
+	return f
+}
+
+// ----------------------------------------------------------------- requests
+
+// injResult is one HTTP response captured for analysis.
+type injResult struct {
+	ok     bool
+	status int
+	header http.Header
+	body   string
+	ttfb   time.Duration // time until response headers (for time-based tests)
+}
+
+// get performs a plain GET (used for form discovery).
+func (in *injector) get(ctx context.Context, rawurl string) injResult {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawurl, nil)
+	if err != nil {
+		return injResult{}
+	}
+	return in.do(ctx, req, hostOf(rawurl))
+}
+
+// send issues one request for a candidate with the test parameter set to value.
+func (in *injector) send(ctx context.Context, cand injCandidate, value string) injResult {
+	vals := url.Values{}
+	for k, vs := range cand.params {
+		for _, v := range vs {
+			vals.Add(k, v)
+		}
+	}
+	vals.Set(cand.test, value)
+
+	var req *http.Request
+	var err error
+	if cand.method == "POST" {
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, cand.action, strings.NewReader(vals.Encode()))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+	} else {
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, cand.action+"?"+vals.Encode(), nil)
+	}
+	if err != nil {
+		return injResult{}
+	}
+	return in.do(ctx, req, cand.host())
+}
+
+func (in *injector) do(ctx context.Context, req *http.Request, host string) injResult {
+	if in.overBudget() {
+		return injResult{}
+	}
+	in.limiter.wait(ctx, host)
+	if ctx.Err() != nil {
+		return injResult{}
+	}
+	in.requests.Add(1)
+	req.Header.Set("User-Agent", in.ua)
+	req.Header.Set("Accept", "*/*")
+	start := time.Now()
+	resp, err := fuzzClient.Do(req) // scoped, does not follow redirects
+	ttfb := time.Since(start)
+	if err != nil {
+		return injResult{}
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, injBodyLimit))
+	resp.Body.Close()
+	return injResult{ok: true, status: resp.StatusCode, header: resp.Header, body: string(body), ttfb: ttfb}
+}
+
+// ----------------------------------------------------------------- per candidate
+
+// injBaseline is what a candidate looks like before any attack.
+type injBaseline struct {
+	orig      injResult
+	stable    bool // two baseline fetches agree (a dynamic page disables differential tests)
+	dbError   bool // the normal page already prints a DB error (so error-based proves nothing)
+	marker    string
+	reflected bool
+	reflBody  string
+	reflCT    string // content-type of the reflection response
+}
+
+func (in *injector) test(ctx context.Context, cand injCandidate) {
+	base := in.send(ctx, cand, cand.orig())
+	if !base.ok {
+		return
+	}
+	second := in.send(ctx, cand, cand.orig())
+	bl := injBaseline{
+		orig:    base,
+		stable:  second.ok && bodySimilarity(base.body, second.body) >= 0.98 && base.status == second.status,
+		dbError: dbErrorKind(base.body) != "",
+	}
+	// Reflection probe with a neutral alphanumeric marker.
+	bl.marker = "zq" + randAlnum(8) + "qz"
+	refl := in.send(ctx, cand, bl.marker)
+	if refl.ok {
+		bl.reflected = strings.Contains(refl.body, bl.marker)
+		bl.reflBody = refl.body
+		bl.reflCT = refl.header.Get("Content-Type")
+	}
+
+	// Order: cheap, highest-signal checks first. Each returns true when it has
+	// already confirmed its vulnerability class, so we don't keep hammering.
+	if in.checkXSS(ctx, cand, bl) {
+		return
+	}
+	if in.checkSQLi(ctx, cand, bl) {
+		return
+	}
+	in.checkLFI(ctx, cand, bl)
+	in.checkRedirect(ctx, cand, bl)
+	in.checkSSTI(ctx, cand, bl)
+	in.checkCRLF(ctx, cand, bl)
+	in.checkCmdInjection(ctx, cand, bl)
+}
+
+// report records a confirmed finding with evidence, once.
+func (in *injector) report(cand injCandidate, kind, severity, title, desc, evidence string) {
+	sig := kind + ":" + endpointSig(cand) + "#" + cand.test
+	targetID := in.c.HostID(cand.host())
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.c.Finding(severity, sig, title, desc, targetID)
+	in.c.Evidence(sig, evidence)
+}
+
+// endpointSig is a short stable id for an endpoint (host+path, method).
+func endpointSig(cand injCandidate) string {
+	u, err := url.Parse(cand.action)
+	if err != nil {
+		return cand.action
+	}
+	return strings.ToLower(cand.method) + " " + u.Host + u.Path
+}
+
+// ----------------------------------------------------------------- helpers
+
+func randAlnum(n int) string {
+	const chars = "abcdefghijklmnopqrstuvwxyz0123456789"
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = chars[rand.Intn(len(chars))]
+	}
+	return string(b)
+}
+
+// bodySimilarity is a Dice coefficient over whitespace tokens, in [0,1]. It is
+// robust to small dynamic fragments (timestamps, CSRF tokens) while still
+// dropping sharply when a page's structure changes (e.g. a result row vanishes).
+func bodySimilarity(a, b string) float64 {
+	ta, tb := tokenCount(a), tokenCount(b)
+	if len(ta) == 0 && len(tb) == 0 {
+		return 1
+	}
+	inter := 0
+	for tok, na := range ta {
+		if nb, ok := tb[tok]; ok {
+			inter += min(na, nb)
+		}
+	}
+	total := 0
+	for _, n := range ta {
+		total += n
+	}
+	for _, n := range tb {
+		total += n
+	}
+	if total == 0 {
+		return 1
+	}
+	return 2 * float64(inter) / float64(total)
+}
+
+func tokenCount(s string) map[string]int {
+	m := map[string]int{}
+	for _, tok := range strings.Fields(s) {
+		m[tok]++
+	}
+	return m
+}
+
+// hostLimiter paces requests per host so the scanner is never a flood.
+type hostLimiter struct {
+	mu       sync.Mutex
+	interval time.Duration
+	last     map[string]time.Time
+}
+
+func newHostLimiter(ratePerSec int) *hostLimiter {
+	if ratePerSec <= 0 {
+		ratePerSec = 25
+	}
+	return &hostLimiter{interval: time.Second / time.Duration(ratePerSec), last: map[string]time.Time{}}
+}
+
+func (h *hostLimiter) wait(ctx context.Context, host string) {
+	if h.interval <= 0 {
+		return
+	}
+	h.mu.Lock()
+	now := time.Now()
+	next := h.last[host]
+	if next.Before(now) {
+		next = now
+	}
+	h.last[host] = next.Add(h.interval)
+	wait := next.Sub(now)
+	h.mu.Unlock()
+	if wait <= 0 {
+		return
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	}
+}

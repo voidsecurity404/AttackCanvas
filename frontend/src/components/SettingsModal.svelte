@@ -190,6 +190,10 @@
         <input type="checkbox" bind:checked={cfg.bucket_checks} />
         {tr("Облачные бакеты (S3 / GCS / Azure): ссылки из JS/DNS + перебор имён организации")}
       </label>
+      <label class="row">
+        <input type="checkbox" bind:checked={cfg.vuln_scan} />
+        {tr("Проверка уязвимостей параметров и форм (SQLi, XSS, LFI, редирект, SSTI, CRLF, команды ОС — только при согласии)")}
+      </label>
 
       <h3 class="settings-group">{tr("Внешняя программа (необязательно)")}</h3>
       <label class="row">

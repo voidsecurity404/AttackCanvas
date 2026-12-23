@@ -71,6 +71,7 @@ type Config struct {
 	JARM          bool   `json:"jarm"`           // JARM fingerprint of TLS servers (10 handshakes per endpoint)
 	Nuclei        bool   `json:"nuclei"`         // ALSO run external ProjectDiscovery nuclei, if installed
 	BucketChecks  bool   `json:"bucket_checks"`  // look for the target's S3/GCS/Azure buckets (active, needs consent)
+	VulnScan      bool   `json:"vuln_scan"`      // active injection testing of parameters/forms (SQLi, XSS, LFI, redirect, SSTI, CRLF, cmd injection)
 }
 
 // Default returns a config with safe defaults for first run.
@@ -97,6 +98,7 @@ func Default() Config {
 		FaviconHash:   true,
 		JARM:          true,
 		BucketChecks:  true,
+		VulnScan:      true,
 	}
 }
 
@@ -204,6 +206,9 @@ func Load() (Config, error) {
 		}
 		if _, ok := raw["bucket_checks"]; !ok {
 			cfg.BucketChecks = d.BucketChecks
+		}
+		if _, ok := raw["vuln_scan"]; !ok {
+			cfg.VulnScan = d.VulnScan
 		}
 	}
 	cfg.Normalize()

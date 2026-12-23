@@ -25,6 +25,13 @@ scan of a made-up company, in your browser, no installation.
   `.env`, `.git` and source maps; weak CORS and TLS; missing SPF, DMARC,
   MTA-STS and CAA; short DKIM keys; secrets in JavaScript; subdomain and bucket
   takeovers.
+- **Tests parameters and forms** (active, with consent): reflected XSS, SQL
+  injection (error, boolean and time-based), path traversal / LFI, open
+  redirect, server-side template injection, CRLF and OS command injection. Every
+  finding is confirmed by a differential, a file-content match or a scaling time
+  delay before it is reported — a single reflection or error string is never
+  enough — so the false-positive rate stays very low. The payloads are
+  read-only: they prove the bug without changing data.
 - **Explains them**: every finding has a CWE and OWASP reference, a fix and the path
   from your domain to the problem; web and TLS findings also show the evidence,
   with secrets masked.

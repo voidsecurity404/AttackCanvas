@@ -45,6 +45,7 @@ func Build(cfg config.Config, consent bool, store *cve.Store) []core.Source {
 			scan.TLSSource{Cfg: cfg},
 			scan.JARMSource{Cfg: cfg},
 			scan.WebChecksSource{Cfg: cfg},
+			scan.InjectionSource{Cfg: cfg},
 			scan.TakeoverSource{Cfg: cfg},
 			scan.BuiltinChecksSource{Cfg: cfg},
 			scan.NucleiSource{Cfg: cfg}, // optional: only if external nuclei is installed

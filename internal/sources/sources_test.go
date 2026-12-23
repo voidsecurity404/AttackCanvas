@@ -11,7 +11,7 @@ import (
 // Without the user's consent nothing that touches the target may be in the list.
 func TestConsentDecidesWhatRuns(t *testing.T) {
 	active := map[string]bool{"nmap": true, "portscan": true, "http": true, "fuzz": true, "takeover": true, "axfr": true,
-		"nuclei": true, "screenshots": true, "web-checks": true, "robots": true, "tls": true, "jarm": true, "buckets": true}
+		"nuclei": true, "screenshots": true, "web-checks": true, "robots": true, "tls": true, "jarm": true, "buckets": true, "vuln-scan": true}
 	names := func(l []core.Source) map[string]bool {
 		m := map[string]bool{}
 		for _, s := range l {
@@ -33,7 +33,7 @@ func TestConsentDecidesWhatRuns(t *testing.T) {
 		}
 	}
 	t.Log(all)
-	if len(all) != len(passive)+18 {
+	if len(all) != len(passive)+19 {
 		t.Errorf("%d passive, %d in all: classify the new source here", len(passive), len(all))
 	}
 }
