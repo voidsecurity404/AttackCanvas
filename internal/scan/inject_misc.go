@@ -193,48 +193,37 @@ func (in *injector) checkCRLF(ctx context.Context, cand injCandidate, bl injBase
 
 // ------------------------------------------------------------------- OS command injection (time-based)
 
-func cmdSleepPayloads(secs int) []struct{ name, payload string } {
-	s := itoa(secs)
-	return []struct{ name, payload string }{
-		{"; sleep", "; sleep " + s},
-		{"| sleep", "| sleep " + s},
-		{"&& sleep", "&& sleep " + s},
-		{"$(sleep)", "$(sleep " + s + ")"},
-		{"`sleep`", "`sleep " + s + "`"},
-		{"перевод строки", "\nsleep " + s},
+func cmdSleepTemplates() []sleepTemplate {
+	return []sleepTemplate{
+		{"; sleep", func(s int) string { return "; sleep " + itoa(s) }},
+		{"| sleep", func(s int) string { return "| sleep " + itoa(s) }},
+		{"&& sleep", func(s int) string { return "&& sleep " + itoa(s) }},
+		{"$(sleep)", func(s int) string { return "$(sleep " + itoa(s) + ")" }},
+		{"`sleep`", func(s int) string { return "`sleep " + itoa(s) + "`" }},
+		{"перевод строки", func(s int) string { return "\nsleep " + itoa(s) }},
 	}
 }
 
 // checkCmdInjection confirms OS command injection by a shell sleep whose delay
-// scales with the requested seconds — the same jitter-proof timing proof used
-// for blind SQLi.
+// scales with the requested seconds — the same jitter-proof, serialised timing
+// proof used for blind SQLi.
 func (in *injector) checkCmdInjection(ctx context.Context, cand injCandidate, bl injBaseline) bool {
 	if bl.orig.ttfb > 3*time.Second {
 		return false
 	}
-	for _, t := range cmdSleepPayloads(sqlSleepLong) {
+	for _, t := range cmdSleepTemplates() {
 		if ctx.Err() != nil {
 			return false
 		}
-		control := in.send(ctx, cand, cand.orig())
-		if !control.ok || control.ttfb > 3*time.Second {
+		ok, control, long, short := in.measureDelay(ctx, cand, t.make)
+		if !ok {
 			continue
 		}
-		long1 := in.timedSend(ctx, cand, t.payload)
-		if long1 < delayFloor(control.ttfb, sqlSleepLong) {
-			continue
-		}
-		short := in.timedSend(ctx, cand, strings.Replace(t.payload, itoa(sqlSleepLong), itoa(sqlSleepShort), 1))
-		long2 := in.timedSend(ctx, cand, t.payload)
-		if long2 >= delayFloor(control.ttfb, sqlSleepLong) &&
-			short >= control.ttfb+sleepUnit &&
-			long2-short >= gapFloor() {
-			in.report(cand, "cmdi", "critical",
-				"Внедрение команд ОС (по времени: "+t.name+")",
-				"Параметр «"+cand.test+"» передаётся в системную команду: «sleep "+itoa(sqlSleepLong)+"» задерживает ответ, «sleep "+itoa(sqlSleepShort)+"» — пропорционально меньше. Это выполнение команд на сервере.",
-				cmdiEvidence(cand, t.payload, control.ttfb, long2, short))
-			return true
-		}
+		in.report(cand, "cmdi", "critical",
+			"Внедрение команд ОС (по времени: "+t.name+")",
+			"Параметр «"+cand.test+"» передаётся в системную команду: «sleep "+itoa(sqlSleepLong)+"» задерживает ответ, «sleep "+itoa(sqlSleepShort)+"» — пропорционально меньше. Это выполнение команд на сервере.",
+			cmdiEvidence(cand, t, control, long, short))
+		return true
 	}
 	return false
 }
@@ -247,10 +236,10 @@ func injEvidence(cand injCandidate, payload string, res injResult, proof string)
 			cand.test + "=" + payload + "\n\nHTTP " + itoa(res.status) + "\n" + proof)
 }
 
-func cmdiEvidence(cand injCandidate, payload string, control, long, short time.Duration) string {
+func cmdiEvidence(cand injCandidate, t sleepTemplate, control, long, short time.Duration) string {
 	ms := func(d time.Duration) string { return itoa(int(d.Milliseconds())) + " ms" }
 	return strings.TrimSpace(
-		cand.test + "=" + cand.orig() + " (no payload) → " + ms(control) + "\n" +
-			cand.test + "=" + cand.orig() + strings.Replace(payload, itoa(sqlSleepLong), itoa(sqlSleepShort), 1) + "  → " + ms(short) + "\n" +
-			cand.test + "=" + cand.orig() + payload + "  → " + ms(long))
+		cand.test + "=" + cand.orig() + t.make(0) + "  → " + ms(control) + "\n" +
+			cand.test + "=" + cand.orig() + t.make(sqlSleepShort) + "  → " + ms(short) + "\n" +
+			cand.test + "=" + cand.orig() + t.make(sqlSleepLong) + "  → " + ms(long))
 }

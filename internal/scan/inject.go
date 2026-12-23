@@ -57,6 +57,7 @@ func (s InjectionSource) Run(ctx context.Context, c *core.Collector) error {
 		c:       c,
 		ua:      s.Cfg.HTTPUserAgent,
 		limiter: newHostLimiter(s.Cfg.RateLimitPerHost),
+		headers: parseHeaders(s.Cfg.RequestHeaders),
 	}
 	cands := in.discover(ctx)
 	if len(cands) == 0 {
@@ -91,8 +92,59 @@ type injector struct {
 	c        *core.Collector
 	ua       string
 	limiter  *hostLimiter
+	headers  map[string]string // extra request headers (e.g. a session cookie)
 	requests atomic.Int64
 	mu       sync.Mutex // serialises Finding/Evidence writes to the collector
+	timeMu   sync.Mutex // serialises time-based measurements across workers
+}
+
+// measureDelay runs one time-based payload family's probes under the global
+// timing lock and reports whether the delay scaled with the requested sleep:
+// a zero-second control is fast, a 5-second sleep is slow on two tries, and a
+// 2-second sleep sits clearly between them. make(secs) builds the payload for a
+// given sleep length; it is appended to the parameter's original value.
+//
+// The lock matters for correctness, not just speed: the scanner runs several
+// workers, and a real SLEEP() on one of them holds a backend connection so
+// that unrelated requests queue behind it. Without this lock a payload that
+// does nothing (say PG_SLEEP on MySQL) could be timed while another worker's
+// real sleep is inflating every response, and be misread as a vulnerability.
+// Serialising the measurements means the only thing that can slow a probe is
+// that probe's own payload.
+func (in *injector) measureDelay(ctx context.Context, cand injCandidate, make func(int) string) (confirmed bool, control, long, short time.Duration) {
+	in.timeMu.Lock()
+	defer in.timeMu.Unlock()
+	c := in.send(ctx, cand, cand.orig()+make(0))
+	if !c.ok || c.ttfb > 3*time.Second {
+		return false, 0, 0, 0
+	}
+	long1 := in.timedSend(ctx, cand, make(sqlSleepLong))
+	if long1 < delayFloor(c.ttfb, sqlSleepLong) {
+		return false, 0, 0, 0 // the long sleep did not land: not injectable
+	}
+	long2 := in.timedSend(ctx, cand, make(sqlSleepLong))
+	sh := in.timedSend(ctx, cand, make(sqlSleepShort))
+	ok := long2 >= delayFloor(c.ttfb, sqlSleepLong) &&
+		sh >= c.ttfb+sleepUnit &&
+		long2-sh >= gapFloor()
+	return ok, c.ttfb, long2, sh
+}
+
+// parseHeaders turns "Name: value" lines into a header map.
+func parseHeaders(lines []string) map[string]string {
+	if len(lines) == 0 {
+		return nil
+	}
+	m := map[string]string{}
+	for _, line := range lines {
+		if name, value, ok := strings.Cut(line, ":"); ok {
+			name = strings.TrimSpace(name)
+			if name != "" {
+				m[name] = strings.TrimSpace(value)
+			}
+		}
+	}
+	return m
 }
 
 func (in *injector) overBudget() bool { return in.requests.Load() >= injMaxRequests }
@@ -168,7 +220,7 @@ func (in *injector) discover(ctx context.Context) []injCandidate {
 	// 2. HTML forms on live pages.
 	for _, f := range in.discoverForms(ctx) {
 		for name := range f.params {
-			if !validParamName(name) {
+			if !validParamName(name) || f.submit[name] {
 				continue
 			}
 			if !add(injCandidate{f.method, f.action, f.params, name, kindSet(name)}) {
@@ -187,11 +239,14 @@ func kindSet(name string) map[string]bool {
 	return m
 }
 
-// htmlForm is a parsed <form> with its default field values.
+// htmlForm is a parsed <form> with its default field values. submit holds the
+// names of submit/button fields: they are sent (many handlers only act when the
+// submit button is present) but are not themselves injection candidates.
 type htmlForm struct {
 	method string
 	action string
 	params url.Values
+	submit map[string]bool
 }
 
 // discoverForms fetches live pages and extracts their forms. Pages are the live
@@ -287,7 +342,7 @@ func parseForms(pageURL, body string) []htmlForm {
 }
 
 func collectForm(pageURL string, form *htmlpkg.Node) htmlForm {
-	f := htmlForm{method: "GET", action: pageURL, params: url.Values{}}
+	f := htmlForm{method: "GET", action: pageURL, params: url.Values{}, submit: map[string]bool{}}
 	for _, a := range form.Attr {
 		switch strings.ToLower(a.Key) {
 		case "method":
@@ -319,11 +374,15 @@ func collectForm(pageURL string, form *htmlpkg.Node) htmlForm {
 						typ = strings.ToLower(a.Val)
 					}
 				}
-				if name != "" && typ != "submit" && typ != "button" && typ != "image" && typ != "file" && typ != "reset" {
-					if value == "" {
-						value = "1"
-					}
-					f.params.Set(name, value)
+				if name == "" || typ == "file" || typ == "reset" || typ == "image" {
+					break
+				}
+				if value == "" {
+					value = "1"
+				}
+				f.params.Set(name, value)
+				if typ == "submit" || typ == "button" {
+					f.submit[name] = true // sent, but not an injection candidate
 				}
 			}
 		}
@@ -392,6 +451,9 @@ func (in *injector) do(ctx context.Context, req *http.Request, host string) injR
 	in.requests.Add(1)
 	req.Header.Set("User-Agent", in.ua)
 	req.Header.Set("Accept", "*/*")
+	for name, value := range in.headers {
+		req.Header.Set(name, value)
+	}
 	start := time.Now()
 	resp, err := fuzzClient.Do(req) // scoped, does not follow redirects
 	ttfb := time.Since(start)

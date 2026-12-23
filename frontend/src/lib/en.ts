@@ -184,6 +184,7 @@ export const EN: Record<string, string> = {
   "Хэш favicon (mmh3 в стиле Shodan)": "Favicon hash (Shodan-style mmh3)",
   "Облачные бакеты (S3 / GCS / Azure): ссылки из JS/DNS + перебор имён организации": "Cloud buckets (S3 / GCS / Azure): links from JS/DNS + guessed organisation names",
   "Проверка уязвимостей параметров и форм (SQLi, XSS, LFI, редирект, SSTI, CRLF, команды ОС — только при согласии)": "Vulnerability testing of parameters and forms (SQLi, XSS, LFI, redirect, SSTI, CRLF, OS commands — only with consent)",
+  "Заголовки запросов (по одному в строке, напр. Cookie: session=… — для сканирования за авторизацией)": "Request headers (one per line, e.g. Cookie: session=… — to scan behind authentication)",
   "Внешняя программа (необязательно)": "External program (optional)",
   "Nuclei (если установлен в системе — дополнительные шаблоны)": "Nuclei (if installed on this system — extra templates)",
   "Уведомления (мониторинг)": "Notifications (monitoring)",

@@ -30,6 +30,7 @@ export namespace config {
 	    favicon_hash: boolean;
 	    bucket_checks: boolean;
 	    vuln_scan: boolean;
+	    request_headers: string[];
 	    jarm: boolean;
 	    ai_provider: string;
 	    ai_key: string;
@@ -71,6 +72,7 @@ export namespace config {
 	        this.favicon_hash = source["favicon_hash"];
 	        this.bucket_checks = source["bucket_checks"];
 	        this.vuln_scan = source["vuln_scan"];
+	        this.request_headers = source["request_headers"];
 	        this.jarm = source["jarm"];
 	        this.ai_provider = source["ai_provider"];
 	        this.ai_key = source["ai_key"];

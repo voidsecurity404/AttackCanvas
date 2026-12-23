@@ -8,6 +8,8 @@
   let cfg = $state<(config.Config & Record<string, any>) | null>(null);
   // extra_scope is a list; edited as one entry per line.
   let scopeText = $state("");
+  // request_headers is a list of "Name: value" lines (e.g. a session cookie).
+  let headersText = $state("");
   // fuzz_wordlist is a builtin name OR a path to the user's own file.
   const BUILTIN_LISTS = ["common", "raft-directories", "raft-files", "combo"];
   let listChoice = $state("common");
@@ -22,6 +24,7 @@
         .then((c) => {
           cfg = c as any;
           scopeText = (c.extra_scope ?? []).join("\n");
+          headersText = (c.request_headers ?? []).join("\n");
           const wl = (c.fuzz_wordlist ?? "").trim() || "common";
           listChoice = BUILTIN_LISTS.includes(wl) ? wl : "custom";
           listPath = BUILTIN_LISTS.includes(wl) ? "" : wl;
@@ -34,6 +37,7 @@
   async function save() {
     if (!cfg) return;
     cfg.extra_scope = scopeText.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+    cfg.request_headers = headersText.split(/\n/).map((s) => s.trim()).filter(Boolean);
     if (listChoice === "custom") {
       if (!listPath.trim()) {
         app.flash(tr("❌ Укажите путь к файлу своего словаря"));
@@ -194,6 +198,8 @@
         <input type="checkbox" bind:checked={cfg.vuln_scan} />
         {tr("Проверка уязвимостей параметров и форм (SQLi, XSS, LFI, редирект, SSTI, CRLF, команды ОС — только при согласии)")}
       </label>
+      <label>{tr("Заголовки запросов (по одному в строке, напр. Cookie: session=… — для сканирования за авторизацией)")}
+        <textarea rows="2" bind:value={headersText} placeholder="Cookie: PHPSESSID=…; security=low"></textarea></label>
 
       <h3 class="settings-group">{tr("Внешняя программа (необязательно)")}</h3>
       <label class="row">

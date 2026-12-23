@@ -186,26 +186,15 @@ func (in *injector) sqliTime(ctx context.Context, cand injCandidate, bl injBasel
 		if ctx.Err() != nil {
 			return false
 		}
-		control := in.send(ctx, cand, cand.orig()+t.make(0))
-		if !control.ok || control.ttfb > 3*time.Second {
+		ok, control, long, short := in.measureDelay(ctx, cand, t.make)
+		if !ok {
 			continue
 		}
-		long1 := in.timedSend(ctx, cand, t.make(sqlSleepLong))
-		if long1 < delayFloor(control.ttfb, sqlSleepLong) {
-			continue
-		}
-		// Confirm: repeat the long sleep and check a short sleep scales down.
-		long2 := in.timedSend(ctx, cand, t.make(sqlSleepLong))
-		short := in.timedSend(ctx, cand, t.make(sqlSleepShort))
-		if long2 >= delayFloor(control.ttfb, sqlSleepLong) &&
-			short >= control.ttfb+sleepUnit &&
-			long2-short >= gapFloor() {
-			in.report(cand, "sqli", "critical",
-				"SQL-инъекция (слепая, по времени: "+t.name+")",
-				"Параметр «"+cand.test+"» позволяет задержать ответ: при SLEEP("+itoa(sqlSleepLong)+") страница отвечает дольше, при SLEEP("+itoa(sqlSleepShort)+") — пропорционально меньше. Задержка масштабируется, поэтому это не сетевой шум.",
-				sqliTimeEvidence(cand, t, control.ttfb, long2, short))
-			return true
-		}
+		in.report(cand, "sqli", "critical",
+			"SQL-инъекция (слепая, по времени: "+t.name+")",
+			"Параметр «"+cand.test+"» позволяет задержать ответ: при SLEEP("+itoa(sqlSleepLong)+") страница отвечает дольше, при SLEEP("+itoa(sqlSleepShort)+") — пропорционально меньше. Задержка масштабируется, поэтому это не сетевой шум.",
+			sqliTimeEvidence(cand, t, control, long, short))
+		return true
 	}
 	return false
 }

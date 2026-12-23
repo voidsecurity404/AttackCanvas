@@ -39,6 +39,7 @@ type Config struct {
 	ScopeStrict      bool     `json:"scope_strict"`        // active probing only against in-scope hosts
 	ExtraScope       []string `json:"extra_scope"`         // extra in-scope domains / CIDRs
 	RateLimitPerHost int      `json:"rate_limit_per_host"` // max requests/sec per host for fuzz/brute; 0 = internal default
+	RequestHeaders   []string `json:"request_headers"`     // extra request headers ("Name: value"), e.g. a session Cookie, for scanning authenticated areas
 
 	// Optional API keys (empty = source skipped, same as SecurityTrails/VirusTotal).
 	ShodanKey    string `json:"shodan_key"`
