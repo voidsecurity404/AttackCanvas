@@ -50,7 +50,7 @@ func (s *Store) LoadKEV(ctx context.Context, userAgent string) KEVSet {
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 20<<20))
 	var cat kevCatalog
-	if err := json.Unmarshal(body, &cat); err != nil {
+	if err := json.Unmarshal(body, &cat); err != nil || len(cat.Vulnerabilities) == 0 {
 		return s.staleKEV()
 	}
 	ids := make([]string, 0, len(cat.Vulnerabilities))

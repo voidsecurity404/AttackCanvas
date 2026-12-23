@@ -105,6 +105,22 @@ func NewApp() *App {
 }
 
 // shutdown is called when the app closes; it releases the CVE database.
+// stop ends the running scan, waits until it is stored and closes the event
+// streams (open browser tabs would otherwise hold the server's shutdown).
+func (a *App) stop(ctx context.Context) {
+	a.CancelScan()
+	for ctx.Err() == nil {
+		a.mu.Lock()
+		running := a.running
+		a.mu.Unlock()
+		if !running {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	a.hub.Close()
+}
+
 func (a *App) shutdown() {
 	scan.ShutdownBrowsers() // the persistent screenshot browser
 	a.mu.Lock()

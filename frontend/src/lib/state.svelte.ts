@@ -1,5 +1,5 @@
 // Shared, reactive UI state (Svelte 5 runes). Every component imports `app`.
-import type { GraphView } from "./graph";
+import type { CanvasView } from "./canvas";
 import type { core, graph } from "./models";
 import { NotesLoad, type Note, type Profile, type SourceTiming } from "./api";
 import { countKinds } from "./table";
@@ -16,8 +16,8 @@ export interface DiffInfo {
 }
 
 class AppState {
-  /** The Cytoscape wrapper (set once in App.svelte onMount; not reactive). */
-  view: GraphView | null = null;
+  /** The canvas view (set once in App.svelte onMount; not reactive). */
+  view: CanvasView | null = null;
 
   /** What is typed in the target box (may differ from the graph on screen). */
   target = $state("");
@@ -36,8 +36,6 @@ class AppState {
   /** «Остановить» was pressed; the server is still winding the scan down. */
   cancelling = $state(false);
   nmapOk = $state(false);
-  /** The layout worker is arranging the graph (big graphs take a while). */
-  layoutBusy = $state(false);
   error = $state("");
 
   selected = $state<graph.Node | null>(null);
@@ -96,6 +94,7 @@ class AppState {
       if (want !== this.graphTarget.trim()) return; // another graph is on screen now
       this.notes = notes;
     } catch {
+      if (want !== this.graphTarget.trim()) return;
       this.notes = {};
     }
     this.view?.setTags(this.notes);

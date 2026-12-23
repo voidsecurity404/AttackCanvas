@@ -7,7 +7,6 @@ import (
 	"html"
 	"sort"
 	"strings"
-	"time"
 
 	"osint-forge/internal/graph"
 	"osint-forge/internal/i18n"
@@ -87,10 +86,7 @@ th{color:#94a3b8;font-weight:500;font-size:12px;text-transform:uppercase}
 }
 </style></head><body><div class="wrap">`, htmlLang(lang), html.EscapeString(fmt.Sprintf(tr("Отчёт osint-forge — %s"), target)))
 
-	when := time.Now()
-	if d.ScannedAt > 0 {
-		when = time.UnixMilli(d.ScannedAt)
-	}
+	when := scanTime(d)
 	fmt.Fprintf(&b, `<h1>%s</h1><div class="sub">%s · %s</div>`, tr("Отчёт osint-forge"),
 		html.EscapeString(fmt.Sprintf(tr("Цель: %s"), target)), when.Format("2006-01-02 15:04"))
 

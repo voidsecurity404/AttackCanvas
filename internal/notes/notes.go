@@ -107,6 +107,9 @@ func load(target string) (map[string]Note, error) {
 		return out, err
 	}
 	err = json.Unmarshal(b, &out)
+	if out == nil { // the file holds "null"
+		out = map[string]Note{}
+	}
 	return out, err
 }
 

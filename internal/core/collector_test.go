@@ -12,7 +12,7 @@ func (r *recEmitter) EmitDelta(d graph.Delta) { r.deltas = append(r.deltas, d) }
 func (r *recEmitter) EmitLog(LogLine)         {}
 
 // Every edge the UI receives must have both endpoint nodes in the same or an
-// earlier delta — otherwise Cytoscape throws mid-batch (thick grey bar bug).
+// earlier delta — otherwise the canvas gets an edge to nowhere.
 func TestFlushNeverSendsEdgeBeforeItsNodes(t *testing.T) {
 	g := graph.New()
 	em := &recEmitter{}

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"osint-forge/internal/config"
+	"osint-forge/internal/core"
 	"osint-forge/internal/graph"
 	"osint-forge/internal/history"
 	"osint-forge/internal/i18n"
@@ -74,7 +74,11 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 		writeJSON(w, a.GetConfig().Masked())
 	})
 	mux.HandleFunc("PUT /api/config", func(w http.ResponseWriter, r *http.Request) {
-		var cfg config.Config
+		// Fields the request leaves out keep their value. A deep copy: decoding
+		// must not write into the slices of the live configuration.
+		cur := a.GetConfig()
+		cfg := cur.Masked()
+		cfg.ExtraScope = append([]string(nil), cfg.ExtraScope...)
 		if !readJSON(w, r, &cfg) {
 			return
 		}
@@ -213,6 +217,10 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 		if req.Filter != nil {
 			filter = *req.Filter
 		}
+		if a.monitor == nil {
+			writeErr(w, http.StatusServiceUnavailable, errors.New("мониторинг недоступен"))
+			return
+		}
 		watch, err := a.monitor.AddWatch(req.Target, req.IntervalMin, req.Consent, filter)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
@@ -221,7 +229,9 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 		writeJSON(w, watch)
 	})
 	mux.HandleFunc("DELETE /api/monitor/{target}", func(w http.ResponseWriter, r *http.Request) {
-		a.monitor.Remove(r.PathValue("target"))
+		if a.monitor != nil {
+			a.monitor.Remove(r.PathValue("target"))
+		}
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /api/notify/test", func(w http.ResponseWriter, r *http.Request) {
@@ -267,6 +277,11 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 	mux.HandleFunc("GET /api/screenshot", a.handleScreenshot)
 	mux.HandleFunc("POST /api/screenshot", a.handleCapture)
 	mux.HandleFunc("GET /api/export/{format}", a.handleExport)
+
+	// Not the page: a client expects JSON and would fail on the HTML.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeErr(w, http.StatusNotFound, errors.New("нет такого адреса API"))
+	})
 
 	// SPA: serve built assets, fall back to index.html for unknown paths.
 	files := http.FileServerFS(dist)
@@ -357,10 +372,12 @@ func (a *App) handleScreenshot(w http.ResponseWriter, r *http.Request) {
 
 // handleExport returns the current graph as a downloadable report.
 func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
-	target := r.URL.Query().Get("target")
 	a.mu.Lock()
-	g := a.g
+	g, target := a.g, a.target // the report names the graph it shows
 	a.mu.Unlock()
+	if target == "" {
+		target = r.URL.Query().Get("target")
+	}
 	lang := requestLang(r)
 	snap := i18n.Delta(lang, a.annotated(g.Snapshot()))
 
@@ -462,8 +479,13 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		http.Error(w, "Content-Type должен быть application/json", http.StatusUnsupportedMediaType)
 		return false
 	}
-	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err := dec.Decode(v); err != nil {
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			writeErr(w, http.StatusRequestEntityTooLarge, errors.New("слишком большой запрос (больше 1 МБ)"))
+			return false
+		}
 		writeErr(w, http.StatusBadRequest, err)
 		return false
 	}
@@ -487,7 +509,7 @@ func writeErr(w http.ResponseWriter, code int, err error) {
 // and hosts inside the scan's scope are sent.
 func (a *App) handleProxyReplay(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
-	cfg, g, sc, scopeSet, running := a.cfg, a.g, a.scope, a.scopeSet, a.running
+	cfg, g, sc, scopeSet, running, target := a.cfg, a.g, a.scope, a.scopeSet, a.running, a.target
 	a.mu.Unlock()
 	if a.isDemo() {
 		writeErr(w, http.StatusConflict, errDemo)
@@ -507,10 +529,10 @@ func (a *App) handleProxyReplay(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("нет URL, к которым обращалось активное сканирование"))
 		return
 	}
-	allowed := func(string) bool { return true }
-	if scopeSet {
-		allowed = sc.Allows
+	if !scopeSet { // a stored scan: the scope its target has under today's settings
+		sc = core.NewScope(core.ParseTarget(target), cfg.ScopeStrict, cfg.ExtraScope)
 	}
+	allowed := sc.Allows
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
 	res := scan.ReplayThroughProxy(ctx, proxy, cfg.HTTPUserAgent, urls, allowed, 4)

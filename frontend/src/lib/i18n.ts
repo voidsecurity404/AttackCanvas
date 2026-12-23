@@ -63,7 +63,10 @@ const RELATIONS: Record<string, string> = {
   subdomain: tr("поддомен"), resolves_to: tr("указывает на"), has_port: tr("порт"), runs_service: tr("сервис"),
   has_cve: "CVE", has_technology: tr("технология"), finding: tr("находка"), http: tr("страница"), path: tr("путь"),
   issued_cert: tr("сертификат"), belongs_to_asn: "ASN", registrar: tr("регистратор"), mentions: tr("упоминание"),
-  param: tr("параметр"), script: tr("скрипт"), ns: "NS", mx: "MX",
+  param: tr("параметр"), script: tr("скрипт"), ns: "NS", mx: "MX", cname: "CNAME", ptr: "PTR", san: "SAN", url: "URL",
+  hosts: tr("размещает"), github_mention: tr("упоминание на GitHub"), passive_dns: tr("пассивный DNS"),
+  archived: tr("из архива"), references: tr("ссылается на"), endpoint: tr("эндпоинт"),
+  robots: tr("из robots.txt"), sitemap: tr("из sitemap"),
 };
 /** Display name of an edge ("has_port" → "порт"); unknown ones as they are. */
 export const relName = (r: string) => RELATIONS[r] ?? r;

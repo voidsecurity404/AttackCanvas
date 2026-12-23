@@ -9,7 +9,7 @@ line; nothing else to install.
 **[Try the live demo](https://voidsecurity404.github.io/osint-forge/)** — a sample
 scan of a made-up company, in your browser, no installation.
 
-![osint-forge: overview, finding with evidence, attack path, graph, table](docs/img/demo.gif)
+![osint-forge: overview, finding with evidence, attack path on the canvas, table](docs/img/demo.gif)
 
 > **Only scan what you own or have written permission to test.** Passive mode
 > sends no HTTP requests or port probes to the target. Active mode asks for
@@ -34,9 +34,24 @@ scan of a made-up company, in your browser, no installation.
 - **Reports** as PDF, HTML, Markdown, CSV, SARIF, JSON, an Obsidian vault or a
   URL list, in English or Russian.
 
-| Finding with evidence and fix | Attack path |
+## Screenshots
+
+**The canvas**: every host is a frame with its ports, services, pages and
+problems inside; the riskiest come first.
+
+![The canvas with the whole scan](docs/img/graph.png)
+
+| Overview | Finding with evidence and fix |
 | --- | --- |
-| ![A finding with masked evidence](docs/img/finding.png) | ![The path to the finding on the graph](docs/img/attack-path.png) |
+| ![Overview: risk, what to fix first](docs/img/overview.png) | ![A finding with masked evidence](docs/img/finding.png) |
+| **Attack path** | **Table** |
+| ![The path to the finding on the canvas](docs/img/attack-path.png) | ![All nodes in a table](docs/img/table.png) |
+
+<details><summary>On a phone</summary>
+
+<img src="docs/img/mobile.png" width="320" alt="The interface on a phone">
+
+</details>
 
 ## Quick start
 
@@ -79,7 +94,8 @@ with `make cli`. Language: `OSINT_FORGE_LANG=en|ru`, otherwise the system locale
 
 - **Scope guard**: active requests go only to the target's domain and the IPs it
   resolves to, never to neighbours, mail or DNS providers. Redirects out of scope
-  are not followed.
+  are not followed. A name that points at a local address (`127.0.0.1`,
+  `192.168.x.x`) is not scanned unless you put that address in the scope.
 - **Local**: the server listens on `127.0.0.1` and checks `Host` and `Origin`;
   opened to a network, it requires a token. Scans, notes and keys stay in your
   user folder.
@@ -92,7 +108,7 @@ with `make cli`. Language: `OSINT_FORGE_LANG=en|ru`, otherwise the system locale
 A pipeline of 34 sources runs in six stages (discovery, resolution, probing,
 web ports, enrichment, analysis) and writes to one graph, which is streamed to
 the browser over Server-Sent Events. Backend: Go, SQLite without cgo. Frontend:
-Svelte 5, TypeScript, Cytoscape.js with the layout in a web worker.
+Svelte 5 and TypeScript; the canvas is plain HTML cards and SVG lines, no graph library.
 
 ```sh
 make test                                   # Go tests

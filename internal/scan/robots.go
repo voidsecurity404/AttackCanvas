@@ -36,6 +36,9 @@ func (s RobotsSource) Run(ctx context.Context, c *core.Collector) error {
 		if ctx.Err() != nil {
 			return nil
 		}
+		if !inScopeURL(c, base) {
+			continue
+		}
 		s.parseRobots(ctx, c, base)
 		s.parseSitemap(ctx, c, base)
 		c.Flush()
@@ -73,7 +76,8 @@ func (s RobotsSource) parseRobots(ctx context.Context, c *core.Collector, base s
 	var sitemaps []string
 	sc := bufio.NewScanner(strings.NewReader(string(body)))
 	for sc.Scan() && count < robotsPathLimit {
-		line := strings.TrimSpace(sc.Text())
+		line, _, _ := strings.Cut(sc.Text(), "#") // comments
+		line = strings.TrimSpace(line)
 		lower := strings.ToLower(line)
 		switch {
 		case strings.HasPrefix(lower, "disallow:"), strings.HasPrefix(lower, "allow:"):

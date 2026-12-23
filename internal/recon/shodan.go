@@ -45,7 +45,9 @@ func (s ShodanSource) Run(ctx context.Context, c *core.Collector) error {
 		endpoint := "https://api.shodan.io/shodan/host/" + ip + "?key=" + url.QueryEscape(s.Cfg.ShodanKey)
 		var h shodanHost
 		if err := getJSON(ctx, s.Cfg, endpoint, nil, &h); err != nil {
-			c.Log(core.LogWarn, "shodan "+ip+": "+err.Error())
+			if !noData(err) {
+				c.Log(core.LogWarn, "shodan "+ip+": "+err.Error())
+			}
 			continue
 		}
 		ipID := c.Node(graph.NodeIP, ip, ip, nil)

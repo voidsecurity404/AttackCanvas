@@ -33,7 +33,7 @@ var assets embed.FS
 var tr = i18n.For(i18n.FromEnv())
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:8081", tr("адрес для прослушивания (0.0.0.0:8081 откроет доступ из сети — авторизации нет!)"))
+	addr := flag.String("addr", "127.0.0.1:8081", tr("адрес для прослушивания (0.0.0.0:8081 откроет доступ из сети; вход тогда по токену)"))
 	open := flag.Bool("open", false, tr("открыть интерфейс в браузере при запуске"))
 	token := flag.String("token", os.Getenv("OSINT_FORGE_TOKEN"), tr("токен доступа (env OSINT_FORGE_TOKEN); при прослушивании не на loopback создаётся автоматически"))
 	allowHost := flag.String("allow-host", "", tr("доп. допустимые имена в заголовке Host через запятую (например, recon.lan)"))
@@ -114,9 +114,9 @@ func main() {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
 	fmt.Println(tr("\n⏹  остановка…"))
-	app.CancelScan()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	app.stop(ctx)
 	_ = srv.Shutdown(ctx)
 }
 

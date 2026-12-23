@@ -35,7 +35,9 @@ export async function cancelScan() {
   } catch (e) {
     app.flash(tr("❌ Не удалось остановить: {0}", errMsg(e)));
   }
-  const until = Date.now() + 30_000;
+  // The end normally arrives as an event; this covers a lost connection. The
+  // button must not offer "stop" again while the server is still stopping.
+  const until = Date.now() + 120_000;
   while (app.cancelling && Date.now() < until) {
     await new Promise((r) => setTimeout(r, 1000));
     try {

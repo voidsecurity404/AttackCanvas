@@ -5,7 +5,7 @@
   import { typeName } from "../lib/i18n";
   import Icon from "./Icon.svelte";
 
-  let open = $state(typeof matchMedia === "undefined" || !matchMedia("(max-width: 900px)").matches);
+  let open = $state(false); // open, it would cover the last column of cards
   const items = $derived(STATUS_CLASSES.filter((c) => app.statusCounts[c.key]));
   const kinds = $derived(Object.entries(app.kindCounts).sort((a, b) => b[1] - a[1]));
 
@@ -23,7 +23,7 @@
 {#if app.mode === "graph" && kinds.length > 0}
   <div class="status-legend" class:shifted={!!app.selected}>
     <button class="legend-title" aria-expanded={open} onclick={() => (open = !open)}>
-      {tr("Легенда")}{#if app.hiddenKinds.length}&nbsp;· {tr("скрыто: {0}", app.hiddenKinds.length)}{/if} <Icon name={open ? "down" : "right"} size={14} />
+      {tr("Фильтр и легенда")}{#if app.hiddenKinds.length}&nbsp;· {tr("скрыто: {0}", app.hiddenKinds.length)}{/if} <Icon name={open ? "down" : "right"} size={14} />
     </button>
     {#if open}
       <div class="legend-list">

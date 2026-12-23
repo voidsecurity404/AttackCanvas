@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -31,6 +32,21 @@ func redact(raw string) string {
 	return u.String()
 }
 
+// httpError is a non-2xx answer.
+type httpError struct {
+	url  string
+	code int
+}
+
+func (e httpError) Error() string { return fmt.Sprintf("%s: HTTP %d", e.url, e.code) }
+
+// noData reports a 404: the services answer it for an address or an e-mail they
+// know nothing about, which is a result and not a failure.
+func noData(err error) bool {
+	var e httpError
+	return errors.As(err, &e) && e.code == http.StatusNotFound
+}
+
 // do sends the request and returns the (size-capped) body of a 2xx response.
 func do(req *http.Request) ([]byte, error) {
 	resp, err := httpClient.Do(req)
@@ -44,7 +60,7 @@ func do(req *http.Request) ([]byte, error) {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 20<<20)) // cap at 20MB
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("%s: HTTP %d", redact(req.URL.String()), resp.StatusCode)
+		return nil, httpError{redact(req.URL.String()), resp.StatusCode}
 	}
 	return body, nil
 }

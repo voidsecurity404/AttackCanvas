@@ -2,7 +2,10 @@
 // NVD (National Vulnerability Database), caching results in SQLite.
 package cve
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 // toCPE23 converts an nmap-style CPE 2.2 URI (e.g. "cpe:/a:igor_sysoev:nginx:1.18.0")
 // into a CPE 2.3 formatted string suitable for the NVD virtualMatchString
@@ -34,13 +37,29 @@ func toCPE23(raw string) (string, bool) {
 		if p == "" {
 			continue
 		}
-		fields[i] = p
+		fields[i] = escapeCPE(p)
 	}
 	// Require at least part + vendor + product to be meaningful.
 	if fields[0] == "*" || fields[1] == "*" || fields[2] == "*" {
 		return "", false
 	}
 	return "cpe:2.3:" + strings.Join(fields, ":"), true
+}
+
+// escapeCPE rewrites one CPE 2.2 component for 2.3: "%2b" is written "\\+".
+// NVD rejects a query with anything else and the service would get no CVEs.
+func escapeCPE(s string) string {
+	if u, err := url.PathUnescape(s); err == nil {
+		s = u
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if r < 0x80 && !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-*", r)) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // hasVersion reports whether a CPE 2.3 string pins a concrete version (so a

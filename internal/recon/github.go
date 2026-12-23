@@ -3,7 +3,9 @@ package recon
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 
 	"osint-forge/internal/config"
@@ -62,10 +64,7 @@ func (s GitHubSource) Run(ctx context.Context, c *core.Collector) error {
 		})
 		c.Edge(domID, uID, "github_mention")
 	}
-	repoNames := make([]string, 0, len(repos))
-	for r := range repos {
-		repoNames = append(repoNames, r)
-	}
+	repoNames := slices.Sorted(maps.Keys(repos))
 	c.Finding("medium", "github:"+domain,
 		fmt.Sprintf("Домен упоминается на GitHub: %d результатов (%d репозиториев)", res.TotalCount, len(repos)),
 		"Домен встречается в коде следующих репозиториев GitHub — проверьте их на утёкшие конфигурации и ключи: "+strings.Join(repoNames, ", "),

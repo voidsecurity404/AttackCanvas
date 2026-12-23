@@ -24,6 +24,7 @@ func (TLSSource) Stage() core.Stage           { return core.StageEnrich }
 func (TLSSource) Applicable(core.Target) bool { return true }
 
 func (s TLSSource) Run(ctx context.Context, c *core.Collector) error {
+	ctx = withScope(ctx, c)
 	for _, ep := range s.httpsEndpoints(c) {
 		if ctx.Err() != nil {
 			return nil
@@ -91,7 +92,7 @@ func (s TLSSource) inspect(ctx context.Context, c *core.Collector, host, port st
 	if cert := s.leafCert(ctx, host, port); cert != nil {
 		days := int(time.Until(cert.NotAfter).Hours() / 24)
 		switch {
-		case days < 0:
+		case time.Now().After(cert.NotAfter):
 			c.Finding("high", "cert-expired:"+key, "Срок действия TLS-сертификата истёк: "+name,
 				fmt.Sprintf("Сертификат истёк %s (%d дн. назад).", cert.NotAfter.Format("2006-01-02"), -days), hostID)
 			c.Evidence("cert-expired:"+key, certEvidence(key, cert))
@@ -125,7 +126,7 @@ func certEvidence(endpoint string, cert *x509.Certificate) string {
 func (s TLSSource) dial(ctx context.Context, host, port string, conf *tls.Config) (*tls.Conn, error) {
 	cctx, cancel := context.WithTimeout(ctx, 7*time.Second)
 	defer cancel()
-	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 7 * time.Second}, Config: conf}
+	d := tls.Dialer{NetDialer: scopedDialer(7 * time.Second), Config: conf}
 	conn, err := d.DialContext(cctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		return nil, err
@@ -155,8 +156,18 @@ func (s TLSSource) leafCert(ctx context.Context, host, port string) *x509.Certif
 	return certs[0]
 }
 
+// allCiphers includes the ones Go no longer offers by default: the old servers
+// this check looks for often speak nothing else.
+func allCiphers() []uint16 {
+	var ids []uint16
+	for _, c := range append(tls.CipherSuites(), tls.InsecureCipherSuites()...) {
+		ids = append(ids, c.ID)
+	}
+	return ids
+}
+
 func (s TLSSource) supports(ctx context.Context, host, port string, ver uint16) bool {
-	conf := &tls.Config{InsecureSkipVerify: true, ServerName: serverName(host), MinVersion: ver, MaxVersion: ver}
+	conf := &tls.Config{InsecureSkipVerify: true, ServerName: serverName(host), MinVersion: ver, MaxVersion: ver, CipherSuites: allCiphers()}
 	conn, err := s.dial(ctx, host, port, conf)
 	if err != nil {
 		return false

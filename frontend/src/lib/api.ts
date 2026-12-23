@@ -118,7 +118,13 @@ function ensureStream() {
 
 function attach(name: string) {
   es?.addEventListener(name, (ev) => {
-    const data = JSON.parse((ev as MessageEvent).data);
+    let data: unknown;
+    try {
+      data = JSON.parse((ev as MessageEvent).data);
+    } catch (err) {
+      console.error("bad event", name, err); // one broken message must not stop the stream
+      return;
+    }
     handlers.get(name)?.forEach((h) => h(data));
   });
 }

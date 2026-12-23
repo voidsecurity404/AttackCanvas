@@ -134,6 +134,12 @@ func Permutations(domain string, known []string) []string {
 	return out
 }
 
+// parentZone is the name without its first label.
+func parentZone(host string) string {
+	_, zone, _ := strings.Cut(host, ".")
+	return zone
+}
+
 func (s PermutationSource) Run(ctx context.Context, c *core.Collector) error {
 	lookup := s.Lookup
 	if lookup == nil {
@@ -148,19 +154,39 @@ func (s PermutationSource) Run(ctx context.Context, c *core.Collector) error {
 	}
 
 	// Wildcard IPs at the domain and at each seed's parent zone are noise.
-	wildcard := map[string]bool{}
-	for i := 0; i < len(dnsResolvers); i++ {
-		for _, ip := range lookup(ctx, randSub()+"."+domain, i) {
-			wildcard[ip] = true
-		}
-	}
-
 	conc := s.Cfg.MaxConcurrent * 8
 	if conc < 100 {
 		conc = 100
 	}
 	sem := make(chan struct{}, conc)
 	var wg sync.WaitGroup
+	zones := map[string]bool{domain: true}
+	for _, h := range cands {
+		zones[parentZone(h)] = true
+	}
+	wildcard := map[string]map[string]bool{} // zone → addresses it gives to any name
+	var mu sync.Mutex
+	for z := range zones {
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(z string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			ips := map[string]bool{}
+			for i := 0; i < len(dnsResolvers); i++ {
+				for _, ip := range lookup(ctx, randSub()+"."+z, i) {
+					ips[ip] = true
+				}
+			}
+			mu.Lock()
+			wildcard[z] = ips
+			mu.Unlock()
+		}(z)
+	}
+	wg.Wait()
 	var found, idx int64
 	for _, host := range cands {
 		if ctx.Err() != nil {
@@ -174,7 +200,7 @@ func (s PermutationSource) Run(ctx context.Context, c *core.Collector) error {
 			ips := lookup(ctx, host, int(atomic.AddInt64(&idx, 1)))
 			real := false
 			for _, ip := range ips {
-				if !wildcard[ip] {
+				if !wildcard[domain][ip] && !wildcard[parentZone(host)][ip] {
 					real = true
 				}
 			}

@@ -20,6 +20,7 @@ type sseMsg struct {
 type Hub struct {
 	mu      sync.Mutex
 	clients map[chan sseMsg]struct{}
+	closed  bool
 }
 
 const clientBuffer = 8192
@@ -29,9 +30,24 @@ func NewHub() *Hub { return &Hub{clients: map[chan sseMsg]struct{}{}} }
 func (h *Hub) Subscribe() chan sseMsg {
 	ch := make(chan sseMsg, clientBuffer)
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		close(ch)
+		return ch
+	}
 	h.clients[ch] = struct{}{}
-	h.mu.Unlock()
 	return ch
+}
+
+// Close ends every stream; later subscribers get a closed one.
+func (h *Hub) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.closed = true
+	for ch := range h.clients {
+		delete(h.clients, ch)
+		close(ch)
+	}
 }
 
 func (h *Hub) Unsubscribe(ch chan sseMsg) {

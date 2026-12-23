@@ -1,5 +1,5 @@
 // UI language. Source strings are Russian and double as dictionary keys
-// (gettext style): tr("Граф") → "Graph" in English, unchanged in Russian.
+// (gettext style): tr("Холст") → "Canvas" in English, unchanged in Russian.
 //
 // The language is fixed for the life of the page — switching reloads it — so
 // module-level constants may call tr() too.

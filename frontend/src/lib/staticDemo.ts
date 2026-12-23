@@ -29,7 +29,9 @@ export function withNotes(findings: any[], own: Record<string, Note>): any[] {
   const out = findings.map((f) => {
     const n = own[f.id];
     if (!n) return f;
-    return { ...f, status: n.tags?.includes("fp") ? "fp" : n.status || "new", note: n.text || undefined };
+    // Only what was changed here replaces the stored value.
+    const status = n.tags?.includes("fp") ? "fp" : n.status === undefined ? f.status : n.status || "new";
+    return { ...f, status, note: n.text === undefined ? f.note : n.text || undefined };
   });
   const closed = (f: any) => (CLOSED.includes(f.status) ? 1 : 0);
   return out.sort((a, b) => closed(a) - closed(b)); // stable: severity order is kept

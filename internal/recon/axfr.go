@@ -54,7 +54,7 @@ func (s AXFRSource) Run(ctx context.Context, c *core.Collector) error {
 			fmt.Sprintf("Сервер имён %s отдал всю зону (%d записей) по запросу AXFR. Это раскрывает все DNS-записи.", server, len(records)),
 			domID)
 		for _, host := range records {
-			host = strings.ToLower(strings.TrimSuffix(host, "."))
+			host = strings.TrimPrefix(strings.ToLower(strings.TrimSuffix(host, ".")), "*.")
 			if host == "" || host == domain || !inDomain(host, domain) {
 				continue
 			}
@@ -67,6 +67,9 @@ func (s AXFRSource) Run(ctx context.Context, c *core.Collector) error {
 	return nil
 }
 
+// axfrPort is a variable for tests.
+var axfrPort = "53"
+
 // maxAXFRRecords caps how many records are read from an (open) zone transfer.
 const maxAXFRRecords = 50000
 
@@ -76,7 +79,7 @@ func (s AXFRSource) transfer(ctx context.Context, domain, server string) ([]stri
 	m := new(dns.Msg)
 	m.SetAxfr(dns.Fqdn(domain))
 	tr := &dns.Transfer{DialTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second}
-	ch, err := tr.In(m, net.JoinHostPort(server, "53"))
+	ch, err := tr.In(m, net.JoinHostPort(server, axfrPort))
 	if err != nil {
 		return nil, false
 	}

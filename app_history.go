@@ -26,6 +26,7 @@ func (a *App) OpenScan(target, id string) (graph.Delta, error) {
 	a.g = graph.FromDelta(d)
 	a.target = target
 	a.timings = nil
+	a.scopeSet = false // that was the scope of the scan shown before
 	a.scannedAt = scanTime(d)
 	snap := a.g.Snapshot()
 	a.mu.Unlock()

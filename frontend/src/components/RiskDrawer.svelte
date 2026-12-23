@@ -44,7 +44,7 @@
     {#each ranked as h, i (h.id)}
       <li>
         <div class="mon-line">
-          <button class="ghost sm risk-host" onclick={() => pick(h.id)} title={tr("Показать на графе")}>
+          <button class="ghost sm risk-host" onclick={() => pick(h.id)} title={tr("Показать на холсте")}>
             <span class="risk-rank">#{i + 1}</span> {h.host}
           </button>
           <span class="risk-score" style="background:{severityColor(h.level)}" title={severityName(h.level)}>{h.score}</span>

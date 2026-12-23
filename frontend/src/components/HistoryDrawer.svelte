@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { untrack } from "svelte";
   import { tr } from "../lib/lang";
   import { app, errMsg } from "../lib/state.svelte";
   import { HistoryTargets, HistoryList, HistoryDelete, type HistoryTarget, type HistoryEntry } from "../lib/api";
@@ -27,12 +28,20 @@
     }
     expanded = t;
     scans = [];
+    loadScans();
+  }
+  async function loadScans() {
+    const t = expanded;
+    if (!t) return;
     try {
-      scans = await HistoryList(t);
+      const r = await HistoryList(t);
+      if (t === expanded) scans = r; // another target was opened meanwhile
     } catch (e) {
       app.flash("❌ " + errMsg(e));
     }
   }
+  /** The complete scan before number i: a stopped one makes a false "new". */
+  const before = (i: number) => scans.slice(i + 1).find((s) => !s.partial);
   async function del(t: string, id: string) {
     if (!confirm(tr("Удалить это сканирование из истории?"))) return;
     try {
@@ -48,6 +57,7 @@
   $effect(() => {
     app.running;
     load();
+    untrack(loadScans);
   });
 </script>
 
@@ -78,8 +88,8 @@
                 </div>
                 <div class="scan-actions">
                   <button class="ghost sm" onclick={() => openScan(t.target, s.id)} disabled={app.running}>{tr("Открыть")}</button>
-                  {#if i < scans.length - 1}
-                    <button class="ghost sm" onclick={() => compareScans(t.target, scans[i + 1].id, s.id)} disabled={app.running} title={tr("Сравнить с предыдущим сканированием")}>{tr("Сравнить")}</button>
+                  {#if before(i) && !s.partial}
+                    <button class="ghost sm" onclick={() => compareScans(t.target, before(i)!.id, s.id)} disabled={app.running} title={tr("Сравнить с предыдущим сканированием")}>{tr("Сравнить")}</button>
                   {/if}
                   <button class="ghost sm danger-text" onclick={() => del(t.target, s.id)} title={tr("Удалить")} aria-label={tr("Удалить")}><Icon name="trash" /></button>
                 </div>

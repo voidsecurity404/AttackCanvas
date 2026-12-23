@@ -48,7 +48,8 @@
     if (!editing) return;
     parseTimer = setTimeout(async () => {
       try {
-        preview = text.trim() ? await ParseScope(text) : null;
+        const r = text.trim() ? await ParseScope(text) : null;
+        if (text === scopeText) preview = r; // not an answer to older text
       } catch {
         preview = null;
       }
@@ -62,6 +63,13 @@
 
   async function save() {
     if (!editing) return;
+    // Parse what is in the box now: the preview may lag behind the typing.
+    try {
+      preview = scopeText.trim() ? await ParseScope(scopeText) : null;
+    } catch (e) {
+      app.flash("❌ " + errMsg(e));
+      return;
+    }
     if (!preview?.targets?.length) {
       app.flash(tr("В scope нет ни одной цели для сканирования"));
       return;

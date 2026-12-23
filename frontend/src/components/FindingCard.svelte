@@ -73,7 +73,7 @@
             <button role="radio" aria-checked={current === a.key} class:on={current === a.key} disabled={saving} onclick={() => set(a.key)}>{a.label}</button>
           {/each}
         </div>
-        <button class="ghost sm" onclick={() => showPath(f.id, (f.path ?? []).map((s) => s.id))}><Icon name="path" /> {tr("Путь на графе")}</button>
+        <button class="ghost sm" onclick={() => showPath(f.id, (f.path ?? []).map((s) => s.id))}><Icon name="path" /> {tr("Путь на холсте")}</button>
         <button class="ghost sm" onclick={() => showNode(f.id)}><Icon name="graph" /> {tr("Узел и заметки")}</button>
       </div>
     </div>

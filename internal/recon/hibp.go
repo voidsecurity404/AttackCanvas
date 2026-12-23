@@ -39,7 +39,7 @@ func (s HIBPSource) Run(ctx context.Context, c *core.Collector) error {
 		var breaches []hibpBreach
 		if err := getJSON(ctx, s.Cfg, endpoint, headers, &breaches); err != nil {
 			// 404 = address not found in any breach (the common, healthy case).
-			if !strings.Contains(err.Error(), "HTTP 404") {
+			if !noData(err) {
 				c.Log(core.LogWarn, "hibp "+email+": "+err.Error())
 			}
 			s.pause(ctx)

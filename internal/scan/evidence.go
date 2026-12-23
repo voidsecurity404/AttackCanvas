@@ -57,6 +57,38 @@ func firstLine(s string) string {
 
 var envKeyRe = regexp.MustCompile(`(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=`)
 
+// envFile returns the body of a real .env file without its BOM, or "". Every
+// line must be an assignment, a comment or empty: a web page or a script that
+// merely contains "API_KEY" and "=" is not one.
+func envFile(body string) string {
+	body = strings.TrimPrefix(body, "\ufeff")
+	keys := 0
+	secret := false
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		m := envKeyRe.FindStringSubmatch(line)
+		if m == nil {
+			// The rest of a quoted multi-line value (a private key) is fine,
+			// but only after a first assignment.
+			if keys == 0 || strings.HasPrefix(line, "<") {
+				return ""
+			}
+			continue
+		}
+		keys++
+		for _, w := range []string{"APP_", "DB_", "SECRET", "API_KEY", "PASSWORD", "TOKEN"} {
+			secret = secret || strings.Contains(strings.ToUpper(m[1]), w)
+		}
+	}
+	if !secret {
+		return ""
+	}
+	return body
+}
+
 // envKeys lists the variable NAMES of a .env file; every value is masked.
 func envKeys(body string) string {
 	var out []string

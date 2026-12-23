@@ -4,13 +4,16 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
+	stdhtml "html"
 	"io"
 	"net"
 	"net/http"
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"osint-forge/internal/config"
@@ -30,7 +33,26 @@ func (HTTPSource) Stage() core.Stage           { return core.StageProbe }
 func (HTTPSource) Applicable(core.Target) bool { return true }
 
 var titleRe = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
-var generatorRe = regexp.MustCompile(`(?is)<meta[^>]+name=["']generator["'][^>]+content=["']([^"']+)["']`)
+var (
+	metaRe        = regexp.MustCompile(`(?is)<meta\s[^>]*>`)
+	metaGenRe     = regexp.MustCompile(`(?i)\sname\s*=\s*["']?generator["'\s/>]`)
+	metaContentRe = regexp.MustCompile(`(?is)\scontent\s*=\s*(?:"([^"]+)"|'([^']+)')`)
+)
+
+// generator returns the content of <meta name="generator">, whatever the order
+// of its attributes.
+func generator(body []byte) string {
+	for _, tag := range metaRe.FindAll(body, -1) {
+		if !metaGenRe.Match(tag) {
+			continue
+		}
+		if m := metaContentRe.FindSubmatch(tag); m != nil {
+			return html(string(m[1]) + string(m[2]))
+		}
+	}
+	return ""
+}
+
 var emailRe = regexp.MustCompile(`[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}`)
 
 // maxEmailsPerPage caps harvested emails per page.
@@ -46,11 +68,39 @@ func withScope(ctx context.Context, c *core.Collector) context.Context {
 	return context.WithValue(ctx, scopeCtxKey{}, c.InScope)
 }
 
+// errLocalAddress: a name of the target leads to this computer or its network.
+var errLocalAddress = errors.New("локальный адрес вне области сканирования")
+
+// scopedDialer connects anywhere except to local addresses outside the scope of
+// the scan in the context. Names are resolved at the last moment, so checking
+// the host name beforehand is not enough: "localhost.example.com" may point at
+// the user's own machine.
+func scopedDialer(timeout time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: timeout, ControlContext: func(ctx context.Context, _, address string, _ syscall.RawConn) error {
+		allow, ok := ctx.Value(scopeCtxKey{}).(func(string) bool)
+		if !ok {
+			return nil
+		}
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		if i := strings.IndexByte(host, '%'); i >= 0 { // fe80::1%eth0
+			host = host[:i]
+		}
+		if ip := net.ParseIP(host); ip != nil && core.IsLocalIP(ip) && !allow(ip.String()) {
+			return errLocalAddress
+		}
+		return nil
+	}}
+}
+
 // httpClient ignores TLS validation errors — recon targets often use self-signed
 // or mismatched certs and we still want to fingerprint them.
 var probeClient = &http.Client{
 	Timeout: 15 * time.Second,
 	Transport: &http.Transport{
+		DialContext:       scopedDialer(10 * time.Second).DialContext,
 		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
 		DisableKeepAlives: true,
 	},
@@ -93,7 +143,7 @@ func FetchPage(ctx context.Context, userAgent, rawurl string) (Page, error) {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10)) // 256KB
 	p := Page{URL: rawurl, Status: resp.StatusCode, Server: resp.Header.Get("Server"), Body: string(body)}
 	if m := titleRe.FindSubmatch(body); m != nil {
-		p.Title = strings.TrimSpace(html(string(m[1])))
+		p.Title = html(string(m[1]))
 	}
 	return p, nil
 }
@@ -164,7 +214,7 @@ func (s HTTPSource) probe(ctx context.Context, c *core.Collector, host, port, pa
 
 	title := ""
 	if m := titleRe.FindSubmatch(body); m != nil {
-		title = strings.TrimSpace(html(string(m[1])))
+		title = html(string(m[1]))
 	}
 
 	hostID := parentID
@@ -176,7 +226,7 @@ func (s HTTPSource) probe(ctx context.Context, c *core.Collector, host, port, pa
 	if missing := missingSecurityHeaders(resp.Header); len(missing) > 0 {
 		props["missing_security_headers"] = missing
 	}
-	if resp.TLS != nil {
+	if scheme == "https" {
 		props["https"] = true
 	}
 	if vendor, waf := detectCDN(resp.Header); vendor != "" || waf {
@@ -207,9 +257,27 @@ func (s HTTPSource) probe(ctx context.Context, c *core.Collector, host, port, pa
 	urlID := c.Node(graph.NodeURL, url, url, props)
 	c.Edge(hostID, urlID, "http")
 
+	// One host may run several web servers: each port has its own certificate and
+	// versions. The standard ports share the plain host name.
+	endpoint := host
+	if port != "" {
+		endpoint = host + ":" + port
+	}
+
 	// TLS certificate details (only present on https responses).
 	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
-		s.addCert(c, hostID, host, resp.TLS.PeerCertificates[0])
+		certHost, certFor := hostID, endpoint
+		// After a redirect the certificate is the one of the final host.
+		if u := resp.Request.URL; scheme != "https" || !strings.EqualFold(u.Host, req.URL.Host) {
+			certFor = u.Hostname()
+			if id, ok := c.Find(certFor); ok {
+				certHost = id
+			}
+			if p := u.Port(); p != "" && p != "443" {
+				certFor += ":" + p
+			}
+		}
+		s.addCert(c, certHost, certFor, resp.TLS.PeerCertificates[0])
 	}
 
 	for _, tech := range detectTech(resp.Header, body) {
@@ -222,7 +290,7 @@ func (s HTTPSource) probe(ctx context.Context, c *core.Collector, host, port, pa
 	// target with a known server version produced no CVEs at all.
 	for _, raw := range techVersionCandidates(resp.Header, body) {
 		if product, version, ok := parseProductVersion(raw); ok {
-			key := "web:" + host + ":" + strings.ToLower(product)
+			key := "web:" + endpoint + ":" + strings.ToLower(product)
 			label := strings.TrimSpace(product+" "+version) + " (web)"
 			sID := c.Node(graph.NodeService, key, label, map[string]any{
 				"name": strings.ToLower(product), "product": product, "version": version,
@@ -253,8 +321,8 @@ func (s HTTPSource) favicon(ctx context.Context, base string) (int32, bool) {
 		return 0, false
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return 0, false
+	if resp.StatusCode != 200 || strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		return 0, false // a catch-all page is not an icon
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if len(body) == 0 {
@@ -332,9 +400,7 @@ func detectTech(h http.Header, body []byte) []string {
 	}
 	add(h.Get("Server"))
 	add(h.Get("X-Powered-By"))
-	if m := generatorRe.FindSubmatch(body); m != nil {
-		add(strings.TrimSpace(string(m[1])))
-	}
+	add(generator(body))
 	b := strings.ToLower(string(body))
 	switch {
 	case strings.Contains(b, "/wp-content/"):
@@ -378,8 +444,8 @@ func techVersionCandidates(h http.Header, body []byte) []string {
 	if v := h.Get("X-Powered-By"); v != "" {
 		out = append(out, v)
 	}
-	if m := generatorRe.FindSubmatch(body); m != nil {
-		out = append(out, strings.TrimSpace(string(m[1])))
+	if v := generator(body); v != "" {
+		out = append(out, v)
 	}
 	return out
 }
@@ -398,6 +464,10 @@ func dedupe(in []string) []string {
 	return out
 }
 
+// assetExt ends file names that look like addresses: logo@2x.png, vue@3.4.min.js.
+var assetExt = map[string]bool{"png": true, "jpg": true, "jpeg": true, "gif": true, "webp": true, "avif": true,
+	"svg": true, "ico": true, "js": true, "mjs": true, "css": true, "map": true, "json": true, "woff": true}
+
 // harvestEmails extracts up to maxEmailsPerPage unique email addresses, skipping
 // obvious asset filenames that resemble emails.
 func harvestEmails(body []byte) []string {
@@ -407,9 +477,7 @@ func harvestEmails(body []byte) []string {
 	for _, m := range matches {
 		e := strings.ToLower(string(m))
 		// Skip values that are really image/asset names (e.g. logo@2x.png).
-		if strings.HasSuffix(e, ".png") || strings.HasSuffix(e, ".jpg") ||
-			strings.HasSuffix(e, ".gif") || strings.HasSuffix(e, ".webp") ||
-			strings.HasSuffix(e, ".svg") || seen[e] {
+		if assetExt[e[strings.LastIndexByte(e, '.')+1:]] || seen[e] {
 			continue
 		}
 		seen[e] = true
@@ -421,10 +489,9 @@ func harvestEmails(body []byte) []string {
 	return out
 }
 
-// html unescapes the few entities that commonly appear in <title>.
+// html turns the text of an element into plain one-line text.
 func html(s string) string {
-	r := strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&#39;", "'")
-	return r.Replace(s)
+	return strings.Join(strings.Fields(stdhtml.UnescapeString(s)), " ")
 }
 
 // WebPortsSource probes HTTP(S) services the port scan found on non-standard
