@@ -148,6 +148,8 @@ export const EN: Record<string, string> = {
   "Например: 200,301,403 или 2xx,3xx,5xx · пусто = все": "For example: 200,301,403 or 2xx,3xx,5xx · empty = all",
   "Параллельность (1–256)": "Concurrency (1–256)",
   "Фаззинг путей (перебор путей на живых веб-хостах)": "Path fuzzing (brute-force paths on live web hosts)",
+  "Рекурсивный фаззинг (искать и внутри найденных каталогов)": "Recursive fuzzing (also search inside discovered directories)",
+  "Глубина рекурсии (1–4)": "Recursion depth (1–4)",
   "Перебор поддоменов (DNS, 5000 имён)": "Subdomain brute-force (DNS, 5000 names)",
   "Перестановки найденных поддоменов (api → api-dev, dev.api, api2)": "Permutations of found subdomains (api → api-dev, dev.api, api2)",
   "Проверка переноса зоны (AXFR)": "Zone transfer check (AXFR)",

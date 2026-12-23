@@ -228,6 +228,7 @@ var catalog = [][2]string{
 	{"%s → %d совпадений: похоже на wildcard/soft-404 хост, результаты скрыты", "%s → %d matches: looks like a wildcard/soft-404 host, results hidden"},
 	{"%s → путей: %d", "%s → paths: %d"},
 	{"фаззинг: хостов %d × путей %d (%s)", "fuzzing: hosts %d × paths %d (%s)"},
+	{"рекурсивный фаззинг: достигнут предел каталогов (%d), глубже не идём", "recursive fuzzing: reached the directory limit (%d), going no deeper"},
 	{"проверено веб-портов: %d", "web ports checked: %d"},
 	{"js-analyze: скриптов {}, эндпоинтов {}, секретов {}", "js-analyze: scripts {}, endpoints {}, secrets {}"},
 	{"Файл раскрывает структуру проекта: файлов {}.", "The file reveals the project structure: {} files."},

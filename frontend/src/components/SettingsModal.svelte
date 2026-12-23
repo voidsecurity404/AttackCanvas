@@ -87,6 +87,16 @@
         <input type="checkbox" bind:checked={cfg.fuzz_enabled} />
         {tr("Фаззинг путей (перебор путей на живых веб-хостах)")}
       </label>
+      {#if cfg.fuzz_enabled}
+        <label class="row">
+          <input type="checkbox" bind:checked={cfg.fuzz_recursion} />
+          {tr("Рекурсивный фаззинг (искать и внутри найденных каталогов)")}
+        </label>
+        {#if cfg.fuzz_recursion}
+          <label>{tr("Глубина рекурсии (1–4)")}
+            <input type="number" min="1" max="4" bind:value={cfg.fuzz_recursion_depth} /></label>
+        {/if}
+      {/if}
       <label class="row">
         <input type="checkbox" bind:checked={cfg.subdomain_bruteforce} />
         {tr("Перебор поддоменов (DNS, 5000 имён)")}

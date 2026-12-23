@@ -95,15 +95,23 @@ func scopedDialer(timeout time.Duration) *net.Dialer {
 	}}
 }
 
-// httpClient ignores TLS validation errors — recon targets often use self-signed
-// or mismatched certs and we still want to fingerprint them.
+// baseTransport is the raw transport shared by every target-facing client. TLS
+// validation is skipped because recon targets often use self-signed or
+// mismatched certs and we still want to fingerprint them. The injector uses it
+// directly (pacing itself through activeThrottle) so its timing measurements
+// are not polluted by the throttle's pre-request sleep.
+var baseTransport = &http.Transport{
+	DialContext:       scopedDialer(10 * time.Second).DialContext,
+	TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
+	DisableKeepAlives: true,
+}
+
+// probeClient is the pooled client for recon/web sources. Its transport is
+// wrapped by the shared per-host throttle, so every request it (and fuzzClient)
+// makes is paced and backs off when the host pushes back.
 var probeClient = &http.Client{
-	Timeout: 15 * time.Second,
-	Transport: &http.Transport{
-		DialContext:       scopedDialer(10 * time.Second).DialContext,
-		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
-		DisableKeepAlives: true,
-	},
+	Timeout:   15 * time.Second,
+	Transport: &throttleTransport{base: baseTransport},
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return http.ErrUseLastResponse

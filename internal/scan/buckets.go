@@ -209,6 +209,10 @@ var azureContainers = []string{"public", "files", "assets", "images", "media", "
 
 var bucketClient = &http.Client{
 	Timeout: 12 * time.Second,
+	// Paced per host by the shared throttle too, so brute-forcing many bucket
+	// names against one cloud endpoint (e.g. s3.amazonaws.com) does not get the
+	// scanner's IP rate-limited or blocked by the provider.
+	Transport: &throttleTransport{base: http.DefaultTransport},
 	// Never follow redirects: S3's 301 to the bucket's region is itself the answer.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }

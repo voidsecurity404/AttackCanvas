@@ -19,11 +19,13 @@ type Config struct {
 	NVDKey            string `json:"nvd_key"` // optional, raises NVD rate limit
 
 	// Scan behaviour.
-	NmapArgs      string `json:"nmap_args"` // extra nmap flags; sane default if empty
-	HTTPUserAgent string `json:"http_user_agent"`
-	MaxConcurrent int    `json:"max_concurrent"` // worker pool size
-	FuzzEnabled   bool   `json:"fuzz_enabled"`   // content/path fuzzing of live web hosts
-	FuzzWordlist  string `json:"fuzz_wordlist"`  // builtin name (common|raft-directories|raft-files|combo) or a file path
+	NmapArgs           string `json:"nmap_args"` // extra nmap flags; sane default if empty
+	HTTPUserAgent      string `json:"http_user_agent"`
+	MaxConcurrent      int    `json:"max_concurrent"`       // worker pool size
+	FuzzEnabled        bool   `json:"fuzz_enabled"`         // content/path fuzzing of live web hosts
+	FuzzWordlist       string `json:"fuzz_wordlist"`        // builtin name (common|raft-directories|raft-files|combo) or a file path
+	FuzzRecursion      bool   `json:"fuzz_recursion"`       // fuzz inside discovered directories too (ffuf -recursion)
+	FuzzRecursionDepth int    `json:"fuzz_recursion_depth"` // how many directory levels deep to recurse (default 2)
 
 	SubdomainBruteforce   bool `json:"subdomain_bruteforce"`   // DNS brute-force of common subdomains
 	SubdomainPermutations bool `json:"subdomain_permutations"` // resolve variations of found subdomains (api → api-dev)
@@ -78,11 +80,13 @@ type Config struct {
 // Default returns a config with safe defaults for first run.
 func Default() Config {
 	return Config{
-		NmapArgs:      "-sV -T4 --top-ports 1000",
-		HTTPUserAgent: "AttackCanvas/0.1 (+recon)",
-		MaxConcurrent: 16,
-		FuzzEnabled:   true,
-		FuzzWordlist:  "common",
+		NmapArgs:           "-sV -T4 --top-ports 1000",
+		HTTPUserAgent:      "AttackCanvas/0.1 (+recon)",
+		MaxConcurrent:      16,
+		FuzzEnabled:        true,
+		FuzzWordlist:       "common",
+		FuzzRecursion:      true,
+		FuzzRecursionDepth: 2,
 
 		SubdomainBruteforce:   true,
 		SubdomainPermutations: true,
@@ -139,6 +143,12 @@ func (c *Config) Normalize() {
 	}
 	if c.RateLimitPerHost < 0 {
 		c.RateLimitPerHost = 0
+	}
+	switch {
+	case c.FuzzRecursionDepth <= 0:
+		c.FuzzRecursionDepth = d.FuzzRecursionDepth
+	case c.FuzzRecursionDepth > 4:
+		c.FuzzRecursionDepth = 4 // deeper than this is rarely useful and costly
 	}
 	seen := map[string]bool{}
 	scope := make([]string, 0, len(c.ExtraScope))
@@ -210,6 +220,9 @@ func Load() (Config, error) {
 		}
 		if _, ok := raw["vuln_scan"]; !ok {
 			cfg.VulnScan = d.VulnScan
+		}
+		if _, ok := raw["fuzz_recursion"]; !ok {
+			cfg.FuzzRecursion = d.FuzzRecursion
 		}
 	}
 	cfg.Normalize()

@@ -17,7 +17,13 @@ import (
 
 // Time-based checks use a short unit in tests so SLEEP(5) costs ~0.6s, not 5s,
 // while exercising the exact same scaling logic.
-func init() { sleepUnit = 120 * time.Millisecond }
+func init() {
+	sleepUnit = 120 * time.Millisecond
+	// Tests run against loopback servers, so pace fast and allow more
+	// concurrency — the polite production defaults would make them crawl.
+	activeThrottle.base = time.Millisecond
+	activeThrottle.maxConc = 32
+}
 
 // injLab seeds one discovered URL (with a query) and runs the injection source.
 func injLab(t *testing.T, h http.HandlerFunc, query string) lab {

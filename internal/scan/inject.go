@@ -56,7 +56,6 @@ func (s InjectionSource) Run(ctx context.Context, c *core.Collector) error {
 	in := &injector{
 		c:       c,
 		ua:      s.Cfg.HTTPUserAgent,
-		limiter: newHostLimiter(s.Cfg.RateLimitPerHost),
 		headers: parseHeaders(s.Cfg.RequestHeaders),
 	}
 	cands := in.discover(ctx)
@@ -91,11 +90,22 @@ func (s InjectionSource) Run(ctx context.Context, c *core.Collector) error {
 type injector struct {
 	c        *core.Collector
 	ua       string
-	limiter  *hostLimiter
 	headers  map[string]string // extra request headers (e.g. a session cookie)
 	requests atomic.Int64
 	mu       sync.Mutex // serialises Finding/Evidence writes to the collector
 	timeMu   sync.Mutex // serialises time-based measurements across workers
+}
+
+// injClient is the injector's own client: the shared base transport (so it is
+// still scope-guarded and keep-alive-free) but NOT wrapped by throttleTransport.
+// The injector paces itself through activeThrottle BEFORE it starts timing a
+// request, so a time-based check measures the server, not the throttle's wait.
+var injClient = &http.Client{
+	Timeout:   probeClient.Timeout,
+	Transport: baseTransport,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse // report each path's own status
+	},
 }
 
 // measureDelay runs one time-based payload family's probes under the global
@@ -411,7 +421,7 @@ func (in *injector) get(ctx context.Context, rawurl string) injResult {
 	if err != nil {
 		return injResult{}
 	}
-	return in.do(ctx, req, hostOf(rawurl))
+	return in.do(ctx, req)
 }
 
 // send issues one request for a candidate with the test parameter set to value.
@@ -437,15 +447,18 @@ func (in *injector) send(ctx context.Context, cand injCandidate, value string) i
 	if err != nil {
 		return injResult{}
 	}
-	return in.do(ctx, req, cand.host())
+	return in.do(ctx, req)
 }
 
-func (in *injector) do(ctx context.Context, req *http.Request, host string) injResult {
+func (in *injector) do(ctx context.Context, req *http.Request) injResult {
 	if in.overBudget() {
 		return injResult{}
 	}
-	in.limiter.wait(ctx, host)
-	if ctx.Err() != nil {
+	// Pace ourselves through the shared per-host throttle BEFORE the timer, so
+	// the throttle's wait is never counted as server response time. The key is
+	// host:port, matching the pooled clients' throttle.
+	p := activeThrottle.wait(ctx, req.URL.Host)
+	if p == nil {
 		return injResult{}
 	}
 	in.requests.Add(1)
@@ -455,8 +468,17 @@ func (in *injector) do(ctx context.Context, req *http.Request, host string) injR
 		req.Header.Set(name, value)
 	}
 	start := time.Now()
-	resp, err := fuzzClient.Do(req) // scoped, does not follow redirects
+	resp, err := injClient.Do(req) // scoped, does not follow redirects
 	ttfb := time.Since(start)
+	status := 0
+	if resp != nil {
+		status = resp.StatusCode
+	}
+	var retryAfter time.Duration
+	if resp != nil {
+		retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
+	}
+	activeThrottle.observe(p, status, retryAfter, err != nil)
 	if err != nil {
 		return injResult{}
 	}
@@ -576,42 +598,4 @@ func tokenCount(s string) map[string]int {
 		m[tok]++
 	}
 	return m
-}
-
-// hostLimiter paces requests per host so the scanner is never a flood.
-type hostLimiter struct {
-	mu       sync.Mutex
-	interval time.Duration
-	last     map[string]time.Time
-}
-
-func newHostLimiter(ratePerSec int) *hostLimiter {
-	if ratePerSec <= 0 {
-		ratePerSec = 25
-	}
-	return &hostLimiter{interval: time.Second / time.Duration(ratePerSec), last: map[string]time.Time{}}
-}
-
-func (h *hostLimiter) wait(ctx context.Context, host string) {
-	if h.interval <= 0 {
-		return
-	}
-	h.mu.Lock()
-	now := time.Now()
-	next := h.last[host]
-	if next.Before(now) {
-		next = now
-	}
-	h.last[host] = next.Add(h.interval)
-	wait := next.Sub(now)
-	h.mu.Unlock()
-	if wait <= 0 {
-		return
-	}
-	t := time.NewTimer(wait)
-	defer t.Stop()
-	select {
-	case <-t.C:
-	case <-ctx.Done():
-	}
 }

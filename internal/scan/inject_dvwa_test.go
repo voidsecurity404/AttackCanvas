@@ -37,7 +37,7 @@ func TestDVWALive(t *testing.T) {
 	g := graph.New()
 	tg := core.ParseTarget("127.0.0.1")
 	logs := &[]string{}
-	c := core.NewCollector(tg, g, logSink{logs})
+	c := core.NewCollector(tg, g, newLogSink(logs))
 	c.SetScope(core.NewScope(tg, true, nil))
 	c.Node(graph.NodeIP, tg.IP, tg.IP, map[string]any{"root": true})
 

@@ -15,6 +15,11 @@ import (
 // enrichment runs whenever the store is available (it is a no-op without
 // discovered services).
 func Build(cfg config.Config, consent bool, store *cve.Store) []core.Source {
+	// Set the shared per-host politeness for this scan: every target-facing
+	// request is paced and backs off through it, so the scan stays well below a
+	// rate that would get the scanner blocked or look like an attack.
+	scan.ConfigureThrottle(cfg.RateLimitPerHost)
+
 	list := []core.Source{
 		recon.DNSSource{},
 		recon.DNSPolicySource{},

@@ -32,6 +32,13 @@ scan of a made-up company, in your browser, no installation.
   delay before it is reported — a single reflection or error string is never
   enough — so the false-positive rate stays very low. The payloads are
   read-only: they prove the bug without changing data.
+- **Fuzzes paths** with SecLists wordlists and soft-404 calibration, recursively
+  descending into the directories it finds (like ffuf's `-recursion`).
+- **Stays polite**: every request to a target goes through one shared per-host
+  rate limit with random jitter and a concurrency cap, and backs off
+  automatically (honouring `Retry-After`) when a host answers `429`/`503` or
+  starts failing — so a scan is steady and slow rather than a flood that gets
+  the scanner blocked.
 - **Explains them**: every finding has a CWE and OWASP reference, a fix and the path
   from your domain to the problem; web and TLS findings also show the evidence,
   with secrets masked.

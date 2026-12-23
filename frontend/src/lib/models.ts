@@ -9,6 +9,8 @@ export namespace config {
 	    max_concurrent: number;
 	    fuzz_enabled: boolean;
 	    fuzz_wordlist: string;
+	    fuzz_recursion: boolean;
+	    fuzz_recursion_depth: number;
 	    subdomain_bruteforce: boolean;
 	    subdomain_permutations: boolean;
 	    zone_transfer: boolean;
@@ -51,6 +53,8 @@ export namespace config {
 	        this.max_concurrent = source["max_concurrent"];
 	        this.fuzz_enabled = source["fuzz_enabled"];
 	        this.fuzz_wordlist = source["fuzz_wordlist"];
+	        this.fuzz_recursion = source["fuzz_recursion"];
+	        this.fuzz_recursion_depth = source["fuzz_recursion_depth"];
 	        this.subdomain_bruteforce = source["subdomain_bruteforce"];
 	        this.subdomain_permutations = source["subdomain_permutations"];
 	        this.zone_transfer = source["zone_transfer"];
