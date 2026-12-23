@@ -8,9 +8,9 @@ import (
 	"sort"
 	"strings"
 
-	"osint-forge/internal/graph"
-	"osint-forge/internal/kb"
-	"osint-forge/internal/risk"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/kb"
+	"attackcanvas/internal/risk"
 )
 
 // Step is one hop of an attack path; Rel is how it was reached.

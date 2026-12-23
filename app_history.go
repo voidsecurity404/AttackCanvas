@@ -4,10 +4,10 @@ import (
 	"errors"
 	"strings"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
-	"osint-forge/internal/notes"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
+	"attackcanvas/internal/notes"
 )
 
 // OpenScan replaces the current graph with a stored scan, so it can be viewed,

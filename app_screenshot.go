@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"osint-forge/internal/graph"
-	"osint-forge/internal/scan"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/scan"
 )
 
 // captureWait bounds how long the UI waits for an on-demand screenshot.

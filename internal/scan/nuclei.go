@@ -9,9 +9,9 @@ import (
 	"os/exec"
 	"strings"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // NucleiAvailable reports whether the nuclei binary is on PATH.
@@ -50,7 +50,7 @@ func (s NucleiSource) Run(ctx context.Context, c *core.Collector) error {
 		return nil
 	}
 	// Feed targets via a temp file so one nuclei process covers them all.
-	tmp, err := os.CreateTemp("", "osint-forge-nuclei-*.txt")
+	tmp, err := os.CreateTemp("", "attackcanvas-nuclei-*.txt")
 	if err != nil {
 		return err
 	}

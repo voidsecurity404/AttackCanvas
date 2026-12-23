@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 // A report of a stored scan carries the date of the scan, not of the export.

@@ -6,7 +6,7 @@ import (
 	"log"
 	"net/http"
 
-	"osint-forge/internal/project"
+	"attackcanvas/internal/project"
 )
 
 // QueueStatus is what GET /api/queue reports.

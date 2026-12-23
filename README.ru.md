@@ -1,4 +1,4 @@
-# osint-forge
+# AttackCanvas
 
 [English](README.md) · **Русский**
 
@@ -6,10 +6,10 @@
 объясняет, как их исправить. Один исполняемый файл на Go, веб-интерфейс и
 командная строка; больше ничего ставить не нужно.
 
-**[Открыть демо](https://voidsecurity404.github.io/osint-forge/)** — пример
+**[Открыть демо](https://voidsecurity404.github.io/AttackCanvas/)** — пример
 сканирования вымышленной компании прямо в браузере, без установки.
 
-![osint-forge: обзор, находка с доказательством, путь атаки на холсте, таблица](docs/img/demo.gif)
+![AttackCanvas: обзор, находка с доказательством, путь атаки на холсте, таблица](docs/img/demo.gif)
 
 > **Сканируйте только своё или то, на что есть письменное разрешение.**
 > Пассивный режим не отправляет цели HTTP-запросов и не сканирует порты. Активный каждый раз
@@ -54,13 +54,13 @@
 ## Быстрый старт
 
 ```sh
-git clone https://github.com/voidsecurity404/osint-forge.git
-cd osint-forge
+git clone https://github.com/voidsecurity404/AttackCanvas.git
+cd AttackCanvas
 ./start.sh          # http://localhost:8081
 ```
 
 Нужны Go 1.26+ и Node.js; готовые файлы — в
-[Releases](https://github.com/voidsecurity404/osint-forge/releases). В Docker:
+[Releases](https://github.com/voidsecurity404/AttackCanvas/releases). В Docker:
 `docker compose up -d`, ссылка с токеном — в `docker compose logs`.
 
 Нажмите «Посмотреть пример», чтобы осмотреться, ничего не сканируя.

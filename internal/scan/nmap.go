@@ -11,9 +11,9 @@ import (
 	"os/exec"
 	"strings"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // NmapAvailable reports whether the nmap binary is on PATH.

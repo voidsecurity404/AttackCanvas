@@ -164,7 +164,7 @@
         </div>
       </div>
     {:else if failed}
-      <p class="muted center">{tr("Сервер не отвечает — проверьте, запущен ли osint-forge.")}</p>
+      <p class="muted center">{tr("Сервер не отвечает — проверьте, запущен ли AttackCanvas.")}</p>
     {/if}
   </div>
 </section>

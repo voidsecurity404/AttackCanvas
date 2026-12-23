@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // ParamSource extracts query parameters from every discovered URL (archived,

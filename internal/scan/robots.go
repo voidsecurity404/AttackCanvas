@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // robotsPathLimit caps how many paths are imported per host.

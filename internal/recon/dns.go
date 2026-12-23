@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // resolver is used by DNS sources; a custom one could set timeouts/servers.

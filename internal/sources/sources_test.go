@@ -3,9 +3,9 @@ package sources
 import (
 	"testing"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/cve"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/cve"
 )
 
 // Without the user's consent nothing that touches the target may be in the list.

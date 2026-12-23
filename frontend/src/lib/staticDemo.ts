@@ -1,9 +1,9 @@
-// The demo on GitHub Pages has no server: `osint-forge -export-demo` stored the
+// The demo on GitHub Pages has no server: `attackcanvas -export-demo` stored the
 // answers as files. Notes and statuses work in memory until the page is closed;
 // anything that needs the program explains that instead of failing silently.
 import { lang, tr } from "./lang";
 
-export const isStatic = typeof document !== "undefined" && !!document.querySelector('meta[name="osint-forge-static"]');
+export const isStatic = typeof document !== "undefined" && !!document.querySelector('meta[name="attackcanvas-static"]');
 
 const files = new Map<string, Promise<any>>();
 function file(name: string): Promise<any> {
@@ -48,7 +48,7 @@ export function recount(overview: any, findings: any[]): any {
   };
 }
 
-const needsProgram = () => new Error(tr("Это демонстрация в браузере — установите osint-forge, чтобы выполнить это действие"));
+const needsProgram = () => new Error(tr("Это демонстрация в браузере — установите AttackCanvas, чтобы выполнить это действие"));
 
 function change(id: string, p: { tags?: string[]; text?: string; status?: string; addTag?: string }): Note {
   const n = (notes[id] ??= {});
@@ -93,5 +93,5 @@ export async function staticExport(format: string): Promise<Response> {
   const r = await fetch(`demo/${lang}/export-${format}`);
   if (!r.ok) return r;
   const ext: Record<string, string> = { urls: "txt", obsidian: "zip" };
-  return new Response(await r.blob(), { headers: { "Content-Disposition": `attachment; filename="osint-forge-demo.${ext[format] ?? format}"` } });
+  return new Response(await r.blob(), { headers: { "Content-Disposition": `attachment; filename="attackcanvas-demo.${ext[format] ?? format}"` } });
 }

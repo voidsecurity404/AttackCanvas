@@ -73,7 +73,7 @@
       <label>{tr("Аргументы nmap")}
         <input type="text" bind:value={cfg.nmap_args} placeholder="-sV -T4 --top-ports 1000" /></label>
       <label>HTTP User-Agent
-        <input type="text" bind:value={cfg.http_user_agent} placeholder="osint-forge/0.1 (+recon)" /></label>
+        <input type="text" bind:value={cfg.http_user_agent} placeholder="AttackCanvas/0.1 (+recon)" /></label>
       <label>{tr("Показываемые коды статуса")}
         <input type="text" bind:value={cfg.status_codes} placeholder="2xx,3xx,401,403,5xx" />
         <span class="hint">{tr("Например: 200,301,403 или 2xx,3xx,5xx · пусто = все")}</span></label>

@@ -16,23 +16,23 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=ui /src/frontend/dist ./frontend/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/osint-forge . \
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/attackcanvas . \
  && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/reconcli ./cmd/reconcli
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates nmap nmap-scripts chromium font-noto \
- && adduser -D -h /home/forge forge \
+ && adduser -D -h /home/app app \
  # Volumes take the owner of the folder they cover: created by VOLUME alone it
  # would be root, and neither settings nor Chromium's profile could be written.
- && install -d -o forge -g forge /home/forge/.config /home/forge/.config/osint-forge \
-      /home/forge/.cache /home/forge/.cache/osint-forge
+ && install -d -o app -g app /home/app/.config /home/app/.config/attackcanvas \
+      /home/app/.cache /home/app/.cache/attackcanvas
 COPY --from=build /out/ /usr/local/bin/
-USER forge
+USER app
 # Chromium's sandbox needs user namespaces, which most container runtimes deny.
-ENV XDG_CONFIG_HOME=/home/forge/.config XDG_CACHE_HOME=/home/forge/.cache \
-    OSINT_FORGE_CHROME_NO_SANDBOX=1
-VOLUME ["/home/forge/.config/osint-forge", "/home/forge/.cache/osint-forge"]
+ENV XDG_CONFIG_HOME=/home/app/.config XDG_CACHE_HOME=/home/app/.cache \
+    ATTACKCANVAS_CHROME_NO_SANDBOX=1
+VOLUME ["/home/app/.config/attackcanvas", "/home/app/.cache/attackcanvas"]
 EXPOSE 8081
 # Listening on 0.0.0.0 inside the container: an access token is required and is
-# printed at startup (or set OSINT_FORGE_TOKEN).
-ENTRYPOINT ["osint-forge", "-addr", "0.0.0.0:8081"]
+# printed at startup (or set ATTACKCANVAS_TOKEN).
+ENTRYPOINT ["attackcanvas", "-addr", "0.0.0.0:8081"]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Запуск веб-интерфейса osint-forge (Go-сервер на порту 8081).
+# Запуск веб-интерфейса AttackCanvas (Go-сервер на порту 8081).
 #
 #   ./start.sh            собрать при необходимости и запустить → http://localhost:8081
 #   ./start.sh build      (пере)собрать фронтенд и бинарник сервера
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BIN="$SCRIPT_DIR/build/bin/osint-forge"
+BIN="$SCRIPT_DIR/build/bin/attackcanvas"
 cd "$SCRIPT_DIR"
 
 need() {

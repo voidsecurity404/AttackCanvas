@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"osint-forge/internal/graph"
-	"osint-forge/internal/i18n"
-	"osint-forge/internal/insight"
-	"osint-forge/internal/kb"
-	"osint-forge/internal/risk"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/i18n"
+	"attackcanvas/internal/insight"
+	"attackcanvas/internal/kb"
+	"attackcanvas/internal/risk"
 )
 
 // Markdown renders the scan as a Markdown report (for wikis, tickets, PRs).
@@ -20,7 +20,7 @@ func Markdown(d graph.Delta, target, lang string) string {
 	tr := i18n.For(lang)
 	byType := groupByType(d)
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n", fmt.Sprintf(tr("Отчёт osint-forge — %s"), target))
+	fmt.Fprintf(&b, "# %s\n\n", fmt.Sprintf(tr("Отчёт AttackCanvas — %s"), target))
 	fmt.Fprintf(&b, "_%s · %s_\n\n", scanTime(d).Format("2006-01-02 15:04"), fmt.Sprintf(tr("узлов: %d, связей: %d"), len(d.Nodes), len(d.Edges)))
 
 	b.WriteString(mdHead(tr, "Сводка", "Тип", "Количество"))
@@ -319,8 +319,8 @@ func SARIF(d graph.Delta, target string) ([]byte, error) {
 		"$schema": "https://json.schemastore.org/sarif-2.1.0.json",
 		"runs": []any{map[string]any{
 			"tool": map[string]any{"driver": map[string]any{
-				"name":           "osint-forge",
-				"informationUri": "https://github.com/voidsecurity404/osint-forge",
+				"name":           "AttackCanvas",
+				"informationUri": "https://github.com/voidsecurity404/AttackCanvas",
 				"rules":          ruleList,
 			}},
 			"results": results,

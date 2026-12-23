@@ -4,7 +4,7 @@ import (
 	"sync"
 	"testing"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 // GetNode must hand out a snapshot: Enrich-stage sources read a node's Props

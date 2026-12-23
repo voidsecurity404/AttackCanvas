@@ -20,7 +20,8 @@ import (
 	"strings"
 	"sync"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/appdir"
+	"attackcanvas/internal/graph"
 )
 
 const (
@@ -39,10 +40,10 @@ func Normalize(tag string) string {
 	return ""
 }
 
-// FromEnv picks the language of terminal output: OSINT_FORGE_LANG, else the
+// FromEnv picks the language of terminal output: ATTACKCANVAS_LANG, else the
 // system locale (Russian only for a Russian one, like the web interface).
 func FromEnv() string {
-	if l := Normalize(os.Getenv("OSINT_FORGE_LANG")); l != "" {
+	if l := Normalize(appdir.Env("LANG")); l != "" {
 		return l
 	}
 	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {

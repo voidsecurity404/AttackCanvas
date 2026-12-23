@@ -11,8 +11,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"osint-forge/internal/demo"
-	"osint-forge/internal/i18n"
+	"attackcanvas/internal/demo"
+	"attackcanvas/internal/i18n"
 )
 
 // demoAnswers are the API answers the static demo needs, by file name.
@@ -45,7 +45,7 @@ var demoAnswers = map[string]string{
 func exportDemo(dir string) error {
 	// A private, empty profile: the author's settings, keys, history and notes
 	// must never end up on a public page.
-	home, err := os.MkdirTemp("", "osint-forge-demo-*")
+	home, err := os.MkdirTemp("", "attackcanvas-demo-*")
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func exportDemo(dir string) error {
 			return err
 		}
 		if p == "index.html" {
-			b = bytes.Replace(b, []byte("<head>"), []byte("<head>\n    <meta name=\"osint-forge-static\" content=\"1\"/>"), 1)
+			b = bytes.Replace(b, []byte("<head>"), []byte("<head>\n    <meta name=\"attackcanvas-static\" content=\"1\"/>"), 1)
 		}
 		return write(p, b)
 	})

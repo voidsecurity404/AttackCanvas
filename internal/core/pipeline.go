@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 // Stage orders sources into waves. Passive discovery runs first and seeds the

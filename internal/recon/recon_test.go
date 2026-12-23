@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // Shodan puts the API key in the query string. A failed request used to put

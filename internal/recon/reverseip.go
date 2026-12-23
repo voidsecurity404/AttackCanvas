@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // ReverseIPSource finds other domains hosted on the discovered IPs, plus extra

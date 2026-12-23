@@ -3,8 +3,8 @@ package main
 import (
 	"strings"
 
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
 )
 
 // AlertFilter decides which changes of a monitored target are worth an alert.

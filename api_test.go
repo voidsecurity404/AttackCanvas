@@ -10,9 +10,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/history"
-	"osint-forge/internal/project"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/history"
+	"attackcanvas/internal/project"
 )
 
 func rawAPI(t *testing.T, a *App) func(method, path, body string) (int, string, string) {
@@ -92,7 +92,7 @@ func TestScreenshotServesOnlyItsFolder(t *testing.T) {
 	a, _ := queueApp(t)
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
-	dir := filepath.Join(cache, "osint-forge", "screenshots")
+	dir := filepath.Join(cache, "attackcanvas", "screenshots")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +106,14 @@ func TestScreenshotServesOnlyItsFolder(t *testing.T) {
 		if code, _, b := call("GET", "/api/screenshot?path="+p, ""); code != 403 {
 			t.Errorf("%q: %d %q", p, code, b)
 		}
+	}
+	// A scan made under the old name of the program.
+	old := filepath.Join(cache, "osint-forge", "screenshots")
+	if code, _, b := call("GET", "/api/screenshot?path="+old+"/a.png", ""); code != 200 || b != "PNG" {
+		t.Errorf("image of an old scan: %d %q", code, b)
+	}
+	if code, _, _ := call("GET", "/api/screenshot?path="+old+"/../../secret", ""); code != 403 {
+		t.Errorf("way out through the old folder: %d", code)
 	}
 	if code, _, _ := call("GET", "/api/screenshot?path="+dir+"/none.png", ""); code != 404 {
 		t.Errorf("missing image: %d", code)
@@ -262,7 +270,7 @@ func TestNotifyTestReachesTheWebhook(t *testing.T) {
 	if code := newTestAPI(t, a).call("POST", "/api/notify/test", map[string]any{}, nil); code != 200 {
 		t.Fatal(code)
 	}
-	if m := <-got; !strings.Contains(m, "osint-forge") {
+	if m := <-got; !strings.Contains(m, "AttackCanvas") {
 		t.Error(m)
 	}
 	srv.Close()

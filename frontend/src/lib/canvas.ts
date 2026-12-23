@@ -5,7 +5,7 @@ import { COL_GAP, BUS_Y, FRAME_W, FEW, HEAD_H, MORE_STEP, layoutCanvas, type Car
 import { colorFor, kindColor, severityColor, statusClassOf, statusOf } from "./graph";
 import { glyph } from "./glyphs";
 import { relName, severityName, typeName } from "./i18n";
-import { tr } from "./lang";
+import { readStored, tr } from "./lang";
 import type { graph } from "./models";
 import { GraphStore, type Neighbor } from "./store";
 import { kindOf } from "./table";
@@ -119,7 +119,7 @@ export class CanvasView {
     this.pinned.clear();
     this.nudged.clear();
     try {
-      const s: Saved = JSON.parse(localStorage.getItem("osint-forge.canvas." + key) || "{}");
+      const s: Saved = JSON.parse(readStored("canvas." + key) || "{}");
       const load = (from: unknown, to: Map<string, Point>) => {
         for (const [id, p] of Object.entries((from ?? {}) as Record<string, Point>))
           if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) to.set(id, { x: p.x, y: p.y });
@@ -135,7 +135,7 @@ export class CanvasView {
   private save() {
     if (!this.key) return;
     try {
-      const k = "osint-forge.canvas." + this.key;
+      const k = "attackcanvas.canvas." + this.key;
       if (!this.pinned.size && !this.nudged.size) localStorage.removeItem(k);
       else localStorage.setItem(k, JSON.stringify({ frames: Object.fromEntries(this.pinned), cards: Object.fromEntries(this.nudged) } satisfies Saved));
     } catch { /* storage full or blocked */ }

@@ -15,9 +15,9 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // BucketSource looks for cloud storage buckets (AWS S3, Google Cloud Storage,

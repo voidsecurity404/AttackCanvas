@@ -75,8 +75,8 @@ func TestFaviconHashDeterministic(t *testing.T) {
 	if murmur3x86_32(nil) != 0 {
 		t.Errorf("mmh3 of empty should be 0, got %d", murmur3x86_32(nil))
 	}
-	a := faviconHash([]byte("osint-forge favicon bytes"))
-	b := faviconHash([]byte("osint-forge favicon bytes"))
+	a := faviconHash([]byte("AttackCanvas favicon bytes"))
+	b := faviconHash([]byte("AttackCanvas favicon bytes"))
 	if a != b {
 		t.Errorf("faviconHash not deterministic: %d != %d", a, b)
 	}

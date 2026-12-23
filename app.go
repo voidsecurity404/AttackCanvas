@@ -6,15 +6,15 @@ import (
 	"sync"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/cve"
-	"osint-forge/internal/demo"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
-	"osint-forge/internal/project"
-	"osint-forge/internal/scan"
-	"osint-forge/internal/sources"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/cve"
+	"attackcanvas/internal/demo"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
+	"attackcanvas/internal/project"
+	"attackcanvas/internal/scan"
+	"attackcanvas/internal/sources"
 )
 
 // SSE event names consumed by the frontend.

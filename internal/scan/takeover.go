@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // takeoverSig links a CNAME target substring to the "unclaimed" fingerprint a

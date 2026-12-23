@@ -11,9 +11,9 @@ import (
 
 	"github.com/hdm/jarm-go"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // JARMSource fingerprints the TLS stack of every live HTTPS endpoint: ten

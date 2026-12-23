@@ -27,8 +27,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
-	"osint-forge/internal/insight"
-	"osint-forge/internal/kb"
+	"attackcanvas/internal/insight"
+	"attackcanvas/internal/kb"
 )
 
 const (

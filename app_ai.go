@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"osint-forge/internal/ai"
-	"osint-forge/internal/insight"
+	"attackcanvas/internal/ai"
+	"attackcanvas/internal/insight"
 )
 
 // AIPreview is what the consent dialog shows before anything is sent.

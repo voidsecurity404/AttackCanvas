@@ -6,9 +6,9 @@ import (
 	"net"
 	"strings"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // OTXSource queries AlienVault OTX passive DNS for hostnames and IPs

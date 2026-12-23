@@ -17,7 +17,7 @@ func TestDefaultsInAppFeaturesOn(t *testing.T) {
 func TestLoadMigrationKeepsDefaultsForAbsentKeys(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	cfgDir := filepath.Join(dir, "osint-forge")
+	cfgDir := filepath.Join(dir, "attackcanvas")
 	os.MkdirAll(cfgDir, 0o755)
 	// Old file: screenshots explicitly false, no builtin_checks/favicon_hash keys.
 	os.WriteFile(filepath.Join(cfgDir, "config.json"),
@@ -72,5 +72,18 @@ func TestNormalize(t *testing.T) {
 	z.Normalize()
 	if z.MaxConcurrent != 16 {
 		t.Errorf("zero MaxConcurrent = %d, want 16", z.MaxConcurrent)
+	}
+}
+
+func TestOldDefaultUserAgentFollowsTheRename(t *testing.T) {
+	c := Default()
+	c.HTTPUserAgent = "osint-forge/0.1 (+recon)"
+	c.Normalize()
+	if c.HTTPUserAgent != "AttackCanvas/0.1 (+recon)" {
+		t.Error(c.HTTPUserAgent)
+	}
+	c.HTTPUserAgent = "mine"
+	if c.Normalize(); c.HTTPUserAgent != "mine" {
+		t.Error("the user's own value was replaced")
 	}
 }

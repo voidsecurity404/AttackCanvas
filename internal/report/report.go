@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"osint-forge/internal/graph"
-	"osint-forge/internal/i18n"
-	"osint-forge/internal/insight"
-	"osint-forge/internal/risk"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/i18n"
+	"attackcanvas/internal/insight"
+	"attackcanvas/internal/risk"
 )
 
 // isWebURL reports whether u is an http(s) URL — the only kind a report links.
@@ -84,10 +84,10 @@ th{color:#94a3b8;font-weight:500;font-size:12px;text-transform:uppercase}
  tr{break-inside:avoid}a{color:#0369a1}
  @page{margin:14mm}
 }
-</style></head><body><div class="wrap">`, htmlLang(lang), html.EscapeString(fmt.Sprintf(tr("Отчёт osint-forge — %s"), target)))
+</style></head><body><div class="wrap">`, htmlLang(lang), html.EscapeString(fmt.Sprintf(tr("Отчёт AttackCanvas — %s"), target)))
 
 	when := scanTime(d)
-	fmt.Fprintf(&b, `<h1>%s</h1><div class="sub">%s · %s</div>`, tr("Отчёт osint-forge"),
+	fmt.Fprintf(&b, `<h1>%s</h1><div class="sub">%s · %s</div>`, tr("Отчёт AttackCanvas"),
 		html.EscapeString(fmt.Sprintf(tr("Цель: %s"), target)), when.Format("2006-01-02 15:04"))
 
 	ranked := risk.Rank(d)
@@ -155,7 +155,7 @@ th{color:#94a3b8;font-weight:500;font-size:12px;text-transform:uppercase}
 		b.WriteString(`</table>`)
 	}
 
-	fmt.Fprintf(&b, `<p class="muted" style="margin-top:40px">%s</p></div></body></html>`, tr("Создано osint-forge. Только для авторизованного тестирования."))
+	fmt.Fprintf(&b, `<p class="muted" style="margin-top:40px">%s</p></div></body></html>`, tr("Создано AttackCanvas. Только для авторизованного тестирования."))
 	return b.String()
 }
 

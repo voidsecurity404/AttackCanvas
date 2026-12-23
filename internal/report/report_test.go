@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"osint-forge/internal/graph"
-	"osint-forge/internal/i18n"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/i18n"
 )
 
 func sampleDelta() graph.Delta {
@@ -23,7 +23,7 @@ func sampleDelta() graph.Delta {
 
 func TestMarkdown(t *testing.T) {
 	md := Markdown(sampleDelta(), "example.com", "ru")
-	for _, want := range []string{"# Отчёт osint-forge", "CVE-2021-1", ".env exposed", "a.example.com"} {
+	for _, want := range []string{"# Отчёт AttackCanvas", "CVE-2021-1", ".env exposed", "a.example.com"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q", want)
 		}

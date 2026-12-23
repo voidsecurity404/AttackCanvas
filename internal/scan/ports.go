@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // commonPorts is the fallback scan set when nmap is unavailable.

@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
 )
 
 // Project is one engagement.

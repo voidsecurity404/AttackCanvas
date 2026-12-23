@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 // severityRank orders severities for the CI gate.

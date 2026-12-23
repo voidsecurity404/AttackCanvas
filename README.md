@@ -1,4 +1,4 @@
-# osint-forge
+# AttackCanvas
 
 **English** · [Русский](README.ru.md)
 
@@ -6,10 +6,10 @@ Map what the internet can see of a domain or IP address, find what is wrong
 with it, and show how to fix it. One Go binary, a web interface and a command
 line; nothing else to install.
 
-**[Try the live demo](https://voidsecurity404.github.io/osint-forge/)** — a sample
+**[Try the live demo](https://voidsecurity404.github.io/AttackCanvas/)** — a sample
 scan of a made-up company, in your browser, no installation.
 
-![osint-forge: overview, finding with evidence, attack path on the canvas, table](docs/img/demo.gif)
+![AttackCanvas: overview, finding with evidence, attack path on the canvas, table](docs/img/demo.gif)
 
 > **Only scan what you own or have written permission to test.** Passive mode
 > sends no HTTP requests or port probes to the target. Active mode asks for
@@ -55,12 +55,12 @@ problems inside; the riskiest come first.
 
 ## Quick start
 
-Download a binary from [Releases](https://github.com/voidsecurity404/osint-forge/releases),
+Download a binary from [Releases](https://github.com/voidsecurity404/AttackCanvas/releases),
 or build it (Go 1.26+ and Node.js):
 
 ```sh
-git clone https://github.com/voidsecurity404/osint-forge.git
-cd osint-forge
+git clone https://github.com/voidsecurity404/AttackCanvas.git
+cd AttackCanvas
 ./start.sh          # http://localhost:8081
 ```
 
@@ -88,7 +88,7 @@ reconcli -active -fail-on high -new-only -sarif out.sarif example.com
 
 `-fail-on` makes the exit code 1 when a finding of that severity exists, so a
 scan can guard a pipeline; `-new-only` ignores what was already known. Build it
-with `make cli`. Language: `OSINT_FORGE_LANG=en|ru`, otherwise the system locale.
+with `make cli`. Language: `ATTACKCANVAS_LANG=en|ru`, otherwise the system locale.
 
 ## Safety and privacy
 

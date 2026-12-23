@@ -9,9 +9,9 @@ import (
 
 	"github.com/miekg/dns"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // ASNSource maps each discovered IP to its Autonomous System (network operator)

@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 // "localhost.example.com → 127.0.0.1" is a common record. Resolving it made the

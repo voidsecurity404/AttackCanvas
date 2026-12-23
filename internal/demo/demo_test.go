@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/insight"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/insight"
 )
 
 func TestDemoIsConsistent(t *testing.T) {

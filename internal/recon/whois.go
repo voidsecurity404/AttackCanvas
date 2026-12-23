@@ -7,9 +7,9 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // WhoisSource fetches registration data via RDAP (the modern WHOIS) from the

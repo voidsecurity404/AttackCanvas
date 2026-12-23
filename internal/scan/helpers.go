@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // liveBaseURLs returns the root URLs (scheme://host) that answered the HTTP

@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 type recEmitter struct{ deltas []graph.Delta }

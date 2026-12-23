@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // HTTPSource probes discovered hosts over HTTP/HTTPS, recording the live URL,

@@ -34,7 +34,7 @@ func run(t *testing.T, home string, args ...string) (code int, stdout, stderr st
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = home
 	cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + home + "/c", "XDG_CACHE_HOME=" + home + "/k", "PATH=" + home,
-		"HTTPS_PROXY=http://127.0.0.1:1", "HTTP_PROXY=http://127.0.0.1:1", "OSINT_FORGE_LANG=en"}
+		"HTTPS_PROXY=http://127.0.0.1:1", "HTTP_PROXY=http://127.0.0.1:1", "ATTACKCANVAS_LANG=en"}
 	var o, e bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &o, &e
 	err := cmd.Run()
@@ -95,7 +95,7 @@ func TestIncompleteScanDoesNotPassTheGate(t *testing.T) {
 	if code != 3 || !strings.Contains(e, "not evaluated") {
 		t.Errorf("exit %d\n%s", code, e)
 	}
-	if m, _ := filepath.Glob(h + "/k/osint-forge/history/*/*.json"); len(m) != 0 {
+	if m, _ := filepath.Glob(h + "/k/attackcanvas/history/*/*.json"); len(m) != 0 {
 		t.Errorf("saved: %v", m)
 	}
 }

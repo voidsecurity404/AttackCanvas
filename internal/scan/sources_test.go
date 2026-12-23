@@ -18,9 +18,9 @@ import (
 
 	"github.com/miekg/dns"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // lab is a scan of 127.0.0.1 with one live site in the graph.
@@ -155,7 +155,7 @@ func TestDangerousMethods(t *testing.T) {
 func TestCertificateBelongsToTheHostThatSentIt(t *testing.T) {
 	final := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "hi") }))
 	defer final.Close()
-	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, final.URL+"/x", 302) }))
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, final.URL+"/x", http.StatusFound) }))
 	defer first.Close()
 	l := newLab(t, nil)
 	host := func(s *httptest.Server) (string, string) {
@@ -222,8 +222,7 @@ func TestFetchPage(t *testing.T) {
 }
 
 func TestRobotsAndSitemap(t *testing.T) {
-	var l lab
-	l = newLab(t, func(w http.ResponseWriter, r *http.Request) {
+	l := newLab(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/robots.txt":
 			fmt.Fprintf(w, "User-agent: *\nDisallow: /admin/ # keep out\nDISALLOW: /*.pdf$\nAllow: /open\nDisallow:\nSitemap: %s/deep.xml\nSitemap: https://stranger.test/s.xml\n", "http://"+r.Host)
@@ -252,7 +251,7 @@ func TestFuzz(t *testing.T) {
 		case "/admin":
 			io.WriteString(w, "<title>Admin &amp; Co</title>"+strings.Repeat("x", 900))
 		case "/old":
-			http.Redirect(w, r, "/new", 301)
+			http.Redirect(w, r, "/new", http.StatusMovedPermanently)
 		case "/forbidden":
 			w.WriteHeader(403)
 		case "/gone":

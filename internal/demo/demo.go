@@ -7,8 +7,8 @@ package demo
 import (
 	"time"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // Target is the scanned domain of the sample scan.
@@ -148,7 +148,7 @@ func Scan() (graph.Delta, []core.SourceTiming) {
 		"GET "+devBase+"/.git/HEAD\n\nHTTP 200\n\nref: refs/heads/main")
 	add("high", "cors:"+apiBase, "CORS настроен неверно (Origin отражается + credentials)",
 		"Сервер отражает любой Origin и разрешает credentials — возможна кража данных через другой сайт.", apiURL,
-		"GET "+apiBase+"\nOrigin: https://osint-forge-test.example\n\nHTTP 401\nAccess-Control-Allow-Origin: https://osint-forge-test.example\nAccess-Control-Allow-Credentials: true")
+		"GET "+apiBase+"\nOrigin: https://attackcanvas-test.example\n\nHTTP 401\nAccess-Control-Allow-Origin: https://attackcanvas-test.example\nAccess-Control-Allow-Credentials: true")
 	add("high", "takeover:status."+Target, "Возможен захват поддомена: status."+Target,
 		"CNAME указывает на GitHub Pages, но ресурс, похоже, никому не принадлежит — его можно захватить.", status, "")
 	add("medium", "sourcemap:https://www."+Target+"/static/app.js.map", "Доступна карта исходного кода: /static/app.js.map",

@@ -4,8 +4,8 @@
 set -uo pipefail
 image=$1
 read -ra docker <<<"${DOCKER:-docker}"
-port=18090 name=osint-forge-smoke-$$ base=http://127.0.0.1:18090 bad=0
-"${docker[@]}" run -d --rm --name "$name" -e OSINT_FORGE_TOKEN=smoke -p "127.0.0.1:$port:8081" "$image" >/dev/null || exit 1
+port=18090 name=attackcanvas-smoke-$$ base=http://127.0.0.1:18090 bad=0
+"${docker[@]}" run -d --rm --name "$name" -e ATTACKCANVAS_TOKEN=smoke -p "127.0.0.1:$port:8081" "$image" >/dev/null || exit 1
 trap '"${docker[@]}" stop "$name" >/dev/null' EXIT
 api() { curl -s -m 60 -H 'Authorization: Bearer smoke' -H 'Content-Type: application/json' "$@"; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; bad=1; fi; }

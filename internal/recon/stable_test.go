@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // Past the cap, a random subset was kept: the monitor then reported "new" and
@@ -45,7 +45,7 @@ func TestURLScanKeepsTheSameURLs(t *testing.T) {
 		}
 		return fmt.Sprint(m) // maps print sorted
 	}
-	if run() != run() {
+	if first, second := run(), run(); first != second {
 		t.Fatal("two identical answers gave different URL sets")
 	}
 }

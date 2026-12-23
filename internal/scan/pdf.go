@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"attackcanvas/internal/appdir"
 )
 
 // ErrNoPDFBrowser means no Chromium-family browser is installed (Firefox has
@@ -27,7 +29,7 @@ func PrintPDF(ctx context.Context, html []byte) ([]byte, error) {
 	if bin == "" {
 		return nil, ErrNoPDFBrowser
 	}
-	dir, err := os.MkdirTemp("", "osint-forge-pdf-")
+	dir, err := os.MkdirTemp("", "attackcanvas-pdf-")
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +42,7 @@ func PrintPDF(ctx context.Context, html []byte) ([]byte, error) {
 	args := []string{"--headless=new", "--disable-gpu", "--disable-dev-shm-usage",
 		"--user-data-dir=" + filepath.Join(dir, "profile"),
 		"--no-pdf-header-footer", "--print-to-pdf=" + out}
-	if os.Geteuid() == 0 || os.Getenv("OSINT_FORGE_CHROME_NO_SANDBOX") == "1" {
+	if os.Geteuid() == 0 || appdir.Env("CHROME_NO_SANDBOX") == "1" {
 		args = append(args, "--no-sandbox")
 	}
 	args = append(args, "file://"+in)

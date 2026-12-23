@@ -2,11 +2,12 @@ package cve
 
 import (
 	"database/sql"
-	"os"
 	"path/filepath"
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"attackcanvas/internal/appdir"
 )
 
 // Match is a single CVE associated with a query (CPE or keyword).
@@ -26,12 +27,8 @@ type Store struct{ db *sql.DB }
 
 // DefaultPath returns the on-disk location of the CVE database.
 func DefaultPath() (string, error) {
-	base, err := os.UserCacheDir()
+	dir, err := appdir.Cache()
 	if err != nil {
-		return "", err
-	}
-	dir := filepath.Join(base, "osint-forge")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "cve.sqlite"), nil

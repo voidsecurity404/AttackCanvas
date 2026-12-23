@@ -16,13 +16,13 @@ import (
 	"testing/fstest"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/cve"
-	"osint-forge/internal/demo"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
-	"osint-forge/internal/insight"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/cve"
+	"attackcanvas/internal/demo"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
+	"attackcanvas/internal/insight"
 )
 
 type testAPI struct {
@@ -195,6 +195,7 @@ func TestScanProfileAndChange(t *testing.T) {
 		t.Error("the profile must change this scan only, not the settings")
 	}
 	hosts = []string{"b.example.com", "c.example.com"}
+	time.Sleep(5 * time.Millisecond) // scans are told apart by their start, stored in milliseconds
 	c.call("POST", "/api/scan", map[string]any{"target": "example.com"}, nil)
 	waitFor(t, "second scan", idle)
 	var o Overview

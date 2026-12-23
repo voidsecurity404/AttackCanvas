@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // The web server and a reconcli run share one cve.sqlite. Without a busy

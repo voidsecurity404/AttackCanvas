@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/history"
-	"osint-forge/internal/i18n"
-	"osint-forge/internal/notify"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/history"
+	"attackcanvas/internal/i18n"
+	"attackcanvas/internal/notify"
 )
 
 // Monitor re-scans watched targets on an interval and, when the newest scan
@@ -283,7 +283,7 @@ func (m *Monitor) onScanDone(res ScanResult) {
 func formatAlert(target string, d history.Diff, lang string) string {
 	tr := i18n.For(lang)
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("🕸️ osint-forge — изменения на %s\n"), target)
+	fmt.Fprintf(&b, tr("🕸️ AttackCanvas — изменения на %s\n"), target)
 	fmt.Fprintf(&b, tr("+%d новых, −%d исчезло\n"), len(d.Added), len(d.Removed))
 	n := 0
 	for _, node := range d.Added {

@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 // Issue is one finding or CVE counted toward a host's score.
