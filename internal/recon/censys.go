@@ -51,7 +51,9 @@ func (s CensysSource) Run(ctx context.Context, c *core.Collector) error {
 		var h censysHost
 		endpoint := "https://search.censys.io/api/v2/hosts/" + ip
 		if err := getJSON(ctx, s.Cfg, endpoint, headers, &h); err != nil {
-			c.Log(core.LogWarn, "censys "+ip+": "+err.Error())
+			if !noData(err) {
+				c.Log(core.LogWarn, "censys "+ip+": "+err.Error())
+			}
 			continue
 		}
 		ipID := c.Node(graph.NodeIP, ip, ip, nil)

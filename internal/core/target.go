@@ -4,6 +4,8 @@ import (
 	"net"
 	"regexp"
 	"strings"
+
+	"golang.org/x/net/idna"
 )
 
 // Target is the normalized subject of a scan: either an IP address or a domain
@@ -16,15 +18,17 @@ type Target struct {
 	Valid  bool   `json:"valid"`  // the input is a usable IP or domain
 }
 
+var schemeRe = regexp.MustCompile(`^(?i:[a-z][a-z0-9+.-]*)://`)
+
 // ParseTarget normalizes free-form user input into a Target. It strips a
 // scheme, path and port if the user pasted a URL.
 func ParseTarget(raw string) Target {
 	s := strings.TrimSpace(raw)
-	s = strings.TrimPrefix(s, "http://")
-	s = strings.TrimPrefix(s, "https://")
+	s = schemeRe.ReplaceAllString(s, "")
 	if i := strings.IndexAny(s, "/?#"); i >= 0 {
 		s = s[:i]
 	}
+	s = s[strings.LastIndexByte(s, '@')+1:] // user:password@host
 	// Drop a trailing :port. For a bracketed IPv6 authority ("[::1]:443" or
 	// "[::1]") SplitHostPort returns the bare address; a plain bracketed host
 	// without a port is unbracketed directly. A bare IPv6 literal ("2606::1")
@@ -44,9 +48,13 @@ func ParseTarget(raw string) Target {
 	t := Target{Raw: raw}
 	if ip := net.ParseIP(s); ip != nil {
 		t.IsIP = true
-		t.IP = s
+		t.IP = ip.String() // one spelling per address: history and notes key on it
 		t.Valid = true
 		return t
+	}
+	// DNS only knows the ASCII form of an international name ("xn--…").
+	if a, err := idna.Lookup.ToASCII(s); err == nil {
+		s = a
 	}
 	t.Domain = s
 	t.Valid = ValidDomain(s)

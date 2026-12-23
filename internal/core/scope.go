@@ -33,17 +33,17 @@ type Scope struct {
 	exNets  []*net.IPNet // excluded CIDRs / IPs
 }
 
-// NewScope builds a Scope for a target. extras may contain additional domains
-// and CIDRs ("10.0.0.0/8") that should also be treated as in scope.
+// NewScope builds a Scope for a target. extras may contain additional hosts
+// ("partner.org", "*.lab.other.net"), IPs and CIDRs ("10.0.0.0/8") that should
+// also be treated as in scope. The target opens its whole registrable domain;
+// an extra host opens only itself and the names below it, because a permission
+// for "api.partner.org" says nothing about the rest of partner.org.
 func NewScope(t Target, strict bool, extras []string) Scope {
 	s := Scope{strict: strict}
 	addDomain := func(d string) {
 		d = strings.ToLower(strings.TrimSpace(strings.TrimSuffix(d, ".")))
 		if d == "" {
 			return
-		}
-		if reg, err := publicsuffix.EffectiveTLDPlusOne(d); err == nil {
-			d = reg
 		}
 		for _, existing := range s.domains {
 			if existing == d {
@@ -53,7 +53,11 @@ func NewScope(t Target, strict bool, extras []string) Scope {
 		s.domains = append(s.domains, d)
 	}
 	if t.Domain != "" {
-		addDomain(t.Domain)
+		if reg, err := publicsuffix.EffectiveTLDPlusOne(t.Domain); err == nil {
+			addDomain(reg)
+		} else {
+			addDomain(t.Domain)
+		}
 	}
 	if t.IP != "" {
 		s.targetIP = net.ParseIP(t.IP)
@@ -71,9 +75,22 @@ func NewScope(t Target, strict bool, extras []string) Scope {
 			s.nets = append(s.nets, ipnet)
 			continue
 		}
-		addDomain(e)
+		if ip := net.ParseIP(strings.Trim(e, "[]")); ip != nil {
+			s.nets = append(s.nets, singleIP(ip))
+			continue
+		}
+		addDomain(strings.TrimPrefix(e, "*."))
 	}
 	return s
+}
+
+// singleIP is the network that holds exactly one address.
+func singleIP(ip net.IP) *net.IPNet {
+	bits := 128
+	if v4 := ip.To4(); v4 != nil {
+		ip, bits = v4, 32
+	}
+	return &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)}
 }
 
 func (s *Scope) addExclusion(e string) {
@@ -86,11 +103,7 @@ func (s *Scope) addExclusion(e string) {
 		return
 	}
 	if ip := net.ParseIP(strings.Trim(e, "[]")); ip != nil {
-		bits := 32
-		if ip.To4() == nil {
-			bits = 128
-		}
-		s.exNets = append(s.exNets, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+		s.exNets = append(s.exNets, singleIP(ip))
 		return
 	}
 	if strings.HasPrefix(e, "*.") {

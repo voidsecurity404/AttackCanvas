@@ -1,10 +1,10 @@
 package scan
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -67,18 +67,21 @@ func (s NucleiSource) Run(ctx context.Context, c *core.Collector) error {
 	}
 	args := []string{"-silent", "-jsonl", "-disable-update-check", "-rl", itoa(rate), "-l", tmp.Name()}
 	cmd := exec.CommandContext(ctx, "nuclei", args...)
-	var out bytes.Buffer
-	cmd.Stdout = &out
+	var out, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &stderr
 	c.Log(core.LogInfo, "запуск nuclei, хостов: "+itoa(len(bases)))
 	// nuclei exits non-zero when it finds nothing on some targets; parse output
 	// regardless of exit status.
-	_ = cmd.Run()
+	runErr := cmd.Run()
 
 	count := 0
-	sc := bufio.NewScanner(&out)
-	sc.Buffer(make([]byte, 64*1024), 2*1024*1024)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+	// Line by line without a length limit: a result may quote a whole response.
+	for {
+		raw, rerr := out.ReadString('\n')
+		if rerr != nil && raw == "" {
+			break
+		}
+		line := strings.TrimSpace(raw)
 		if line == "" || !strings.HasPrefix(line, "{") {
 			continue
 		}
@@ -95,11 +98,20 @@ func (s NucleiSource) Run(ctx context.Context, c *core.Collector) error {
 		if title == "" {
 			title = r.TemplateID
 		}
+		// "host" may lack the scheme: find the site by the address that matched.
 		baseID := graph.NodeID(graph.NodeURL, strings.TrimSuffix(r.Host, "/"))
+		for _, b := range bases {
+			if at == b || strings.HasPrefix(at, b+"/") || strings.HasPrefix(at, b+"?") {
+				baseID = graph.NodeID(graph.NodeURL, b)
+			}
+		}
 		c.Finding(sev, "nuclei:"+r.TemplateID+":"+at,
 			"Nuclei: "+title+" ("+at+")",
 			"Сработал шаблон Nuclei ("+r.TemplateID+"): "+at, baseID)
 		count++
+	}
+	if msg := strings.TrimSpace(stderr.String()); runErr != nil && count == 0 && ctx.Err() == nil && msg != "" {
+		return fmt.Errorf("nuclei: %v: %s", runErr, clip(msg, 300)) // broken, not clean
 	}
 	c.Log(core.LogInfo, "nuclei: совпадений "+itoa(count))
 	c.Flush()

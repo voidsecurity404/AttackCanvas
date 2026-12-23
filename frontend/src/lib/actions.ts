@@ -59,12 +59,17 @@ export async function exitDiff() {
 
 /** Make a stored scan the current graph (server side too, so exports match). */
 export async function openScan(target: string, id: string) {
+  if (app.running) {
+    app.flash(tr("ℹ️ Идёт сканирование — дождитесь завершения"));
+    return;
+  }
   try {
     const d = await HistoryOpen(target, id);
     app.diff = null;
     app.target = target;
     app.graphTarget = target;
     app.demo = false;
+    app.error = "";
     app.logs = [];
     app.progress = null;
     app.timings = [];
@@ -88,6 +93,7 @@ export async function openDemo() {
     app.error = "";
     app.logs = [];
     app.progress = null;
+    app.timings = [];
     showGraph(d);
     app.graphTarget = (await Status()).target ?? "";
     app.demo = true;
@@ -104,6 +110,7 @@ export function showNode(id: string) {
   // The graph is display:none in other views; let it get a size first.
   requestAnimationFrame(() => {
     app.selected = app.view?.focusNode(id) ?? app.selected;
+    app.hiddenKinds = app.view?.hiddenKinds() ?? [];
   });
 }
 
@@ -119,6 +126,7 @@ export async function showPath(id: string, known?: string[]) {
     app.statusFilter = null;
     requestAnimationFrame(() => {
       if (!app.view?.showPath(ids)) app.flash(tr("ℹ️ Путь от цели до этого узла не найден"));
+      app.hiddenKinds = app.view?.hiddenKinds() ?? [];
     });
   } catch (e) {
     app.flash("❌ " + errMsg(e));

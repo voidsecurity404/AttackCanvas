@@ -1,12 +1,12 @@
 // Package graph defines the central data model of osint-forge: a graph of
 // discovered entities (nodes) connected by relationships (edges). Every piece
 // of information a scan finds becomes one or more nodes plus the edges that
-// link it to what it was discovered from. The frontend renders this graph with
-// Cytoscape.js in an Obsidian-like layout.
+// link it to what it was discovered from. The frontend draws it as a canvas.
 package graph
 
 import (
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -103,8 +103,17 @@ func New() *Graph {
 	}
 }
 
-// NodeID builds a stable node id from a type and a natural key.
-func NodeID(t NodeType, key string) string { return string(t) + ":" + key }
+// NodeID builds a stable node id from a type and a natural key. Host names are
+// the same name in any letter case, with or without the trailing dot.
+func NodeID(t NodeType, key string) string {
+	if t == NodeDomain || t == NodeSubdomain {
+		key = HostKey(key)
+	}
+	return string(t) + ":" + key
+}
+
+// HostKey is the canonical spelling of a host name.
+func HostKey(h string) string { return strings.ToLower(strings.TrimSuffix(h, ".")) }
 
 // AddNode inserts a node if absent, or merges new Props into an existing one.
 // It returns a SNAPSHOT COPY (safe to serialize/emit concurrently) of the
@@ -120,6 +129,10 @@ func (g *Graph) AddNode(n *Node) (*Node, bool) {
 				existing.Props = map[string]any{}
 			}
 			for k, v := range n.Props {
+				// "Unknown" from one source must not erase what another found.
+				if old := existing.Props[k]; (v == nil || v == "") && old != nil {
+					continue
+				}
 				existing.Props[k] = v
 			}
 		}
@@ -156,9 +169,7 @@ func (g *Graph) AddEdge(source, target, label string) (*Edge, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	// Never store a dangling or self-referencing edge. An edge whose endpoint
-	// node does not exist used to reach the UI, where Cytoscape throws on it
-	// mid-batch — leaving already-added elements unstyled (the thick grey bar)
-	// and dropping the rest of the delta.
+	// node does not exist used to reach the UI and break the drawing there.
 	if source == "" || target == "" || source == target {
 		return nil, false
 	}

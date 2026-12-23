@@ -29,7 +29,7 @@ func (s ReverseIPSource) Run(ctx context.Context, c *core.Collector) error {
 		if !c.InScope(ip) || ctx.Err() != nil {
 			continue // target infrastructure only (see ShodanSource)
 		}
-		if s.Cfg.SecurityTrailsKey != "" {
+		if s.Cfg.SecurityTrailsKey != "" && !strings.Contains(ip, ":") { // its filter knows IPv4 only
 			s.securityTrailsIP(ctx, c, ip)
 		}
 		if s.Cfg.VirusTotalKey != "" {
@@ -92,6 +92,10 @@ func (s ReverseIPSource) securityTrailsSubdomains(ctx context.Context, c *core.C
 	}
 	domID := graph.NodeID(graph.NodeDomain, domain)
 	for _, sub := range resp.Subdomains {
+		sub = strings.ToLower(strings.Trim(strings.TrimPrefix(strings.TrimSpace(sub), "*"), "."))
+		if sub == "" {
+			continue
+		}
 		full := sub + "." + domain
 		id := c.Node(graph.NodeSubdomain, full, full, map[string]any{"via": "securitytrails"})
 		c.Edge(domID, id, "subdomain")
@@ -112,7 +116,9 @@ func (s ReverseIPSource) virusTotalIP(ctx context.Context, c *core.Collector, ip
 	}
 	headers := map[string]string{"x-apikey": s.Cfg.VirusTotalKey}
 	if err := getJSON(ctx, s.Cfg, url, headers, &resp); err != nil {
-		c.Log(core.LogWarn, "virustotal ip "+ip+": "+err.Error())
+		if !noData(err) {
+			c.Log(core.LogWarn, "virustotal ip "+ip+": "+err.Error())
+		}
 		return
 	}
 	for _, d := range resp.Data {

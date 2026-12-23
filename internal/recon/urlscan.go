@@ -3,7 +3,9 @@ package recon
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 
 	"osint-forge/internal/config"
@@ -89,18 +91,19 @@ func (s URLScanSource) Run(ctx context.Context, c *core.Collector) error {
 		id := c.Node(graph.NodeSubdomain, h, h, map[string]any{"via": "urlscan"})
 		c.Edge(domID, id, "subdomain")
 	}
-	n := 0
-	for raw := range urls {
-		if n >= urlscanMaxURLs {
-			break
-		}
+	// Sorted: past the cap the same URLs are kept every time, otherwise the
+	// monitor would report random "changes".
+	list := slices.Sorted(maps.Keys(urls))
+	if len(list) > urlscanMaxURLs {
+		list = list[:urlscanMaxURLs]
+	}
+	for _, raw := range list {
 		p, _ := url.Parse(raw)
 		host := strings.ToLower(p.Hostname())
 		id := c.Node(graph.NodeURL, raw, p.Path, map[string]any{"source": "urlscan", "discovered": true})
 		c.Edge(c.HostID(host), id, "url")
-		n++
 	}
-	c.Log(core.LogInfo, fmt.Sprintf("urlscan: хостов %d, URL %d (из %d сканов)", len(hosts), n, len(resp.Results)))
+	c.Log(core.LogInfo, fmt.Sprintf("urlscan: хостов %d, URL %d (из %d сканов)", len(hosts), len(list), len(resp.Results)))
 	c.Flush()
 	return nil
 }

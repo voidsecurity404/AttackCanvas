@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net"
 	"strings"
+	"sync"
+	"time"
 
 	"golang.org/x/net/publicsuffix"
 
@@ -16,6 +18,12 @@ import (
 
 // resolver is used by DNS sources; a custom one could set timeouts/servers.
 var resolver = &net.Resolver{}
+
+// lookupIPs is a variable for tests; resolveTimeout bounds one name.
+var (
+	lookupIPs      = resolver.LookupIPAddr
+	resolveTimeout = 10 * time.Second
+)
 
 // DNSSource gathers DNS records for the root target and does reverse DNS.
 type DNSSource struct{}
@@ -40,7 +48,9 @@ func (DNSSource) Run(ctx context.Context, c *core.Collector) error {
 // resolveHost resolves a hostname to its A/AAAA addresses and links them.
 func resolveHost(ctx context.Context, c *core.Collector, host string, hostType graph.NodeType) {
 	hostID := graph.NodeID(hostType, host)
-	addrs, err := resolver.LookupIPAddr(ctx, host)
+	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+	defer cancel()
+	addrs, err := lookupIPs(ctx, host)
 	if err != nil {
 		return
 	}
@@ -134,6 +144,16 @@ func lookupDMARC(ctx context.Context, domain string) (record string, ok bool) {
 	return "", true
 }
 
+// spfAllowsAll reports a "+all" mechanism; without a sign "all" means the same.
+func spfAllowsAll(spf string) bool {
+	for _, term := range strings.Fields(strings.ToLower(spf)) {
+		if term == "all" || term == "+all" {
+			return true
+		}
+	}
+	return false
+}
+
 // checkEmailSecurity flags missing/weak SPF and DMARC — common email-spoofing
 // exposures.
 func checkEmailSecurity(ctx context.Context, c *core.Collector, domain, domID string, txts []string) {
@@ -159,7 +179,7 @@ func checkEmailSecurity(ctx context.Context, c *core.Collector, domain, domID st
 	case spf == "" && (isOrg || hasMX):
 		c.Finding("medium", "spf-missing:"+domain, "Нет записи SPF",
 			"У домена нет записи SPF — подделка отправителя писем упрощается.", domID)
-	case spf != "" && strings.Contains(strings.ToLower(spf), "+all"):
+	case spf != "" && spfAllowsAll(spf):
 		c.Finding("high", "spf-weak:"+domain, "SPF слишком открыт (+all)",
 			"SPF '+all' разрешает любому серверу отправлять письма от имени домена.", domID)
 	}
@@ -214,10 +234,22 @@ func (ResolveSource) Stage() core.Stage           { return core.StageResolve }
 func (ResolveSource) Applicable(core.Target) bool { return true }
 
 func (ResolveSource) Run(ctx context.Context, c *core.Collector) error {
+	sem := make(chan struct{}, 32)
+	var wg sync.WaitGroup
 	for _, h := range c.ListByType(graph.NodeSubdomain) {
-		resolveHost(ctx, c, h, graph.NodeSubdomain)
-		c.Flush()
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(h string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			resolveHost(ctx, c, h, graph.NodeSubdomain)
+			c.Flush()
+		}(h)
 	}
+	wg.Wait()
 	return nil
 }
 

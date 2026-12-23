@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -50,6 +51,9 @@ func (s FuzzSource) Run(ctx context.Context, c *core.Collector) error {
 	words, label := LoadWordlist(s.Cfg.FuzzWordlist)
 	if len(words) == 0 {
 		return nil
+	}
+	if sel := strings.TrimSpace(s.Cfg.FuzzWordlist); sel != label && !slices.Contains(WordlistNames(), sel) && sel != "" {
+		c.Log(core.LogWarn, "словарь не читается или пуст: "+sel+" — используется "+label)
 	}
 	c.Log(core.LogInfo, fmt.Sprintf("фаззинг: хостов %d × путей %d (%s)", len(bases), len(words), label))
 	// Hosts are fuzzed a few at a time. The per-host rate limit still applies to
@@ -246,7 +250,7 @@ func looksNotFound(body []byte) bool {
 
 func pageTitle(body []byte) string {
 	if m := fuzzTitleRe.FindSubmatch(body); m != nil {
-		return strings.TrimSpace(string(m[1]))
+		return html(string(m[1]))
 	}
 	return ""
 }

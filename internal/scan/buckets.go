@@ -237,12 +237,19 @@ type bucketResult struct {
 	Sample []string // a few object keys from a public listing
 }
 
-var xmlKeyRe = regexp.MustCompile(`<(?:Key|Name)>([^<]{1,200})</(?:Key|Name)>`)
+var (
+	xmlKeyRe  = regexp.MustCompile(`<Key>([^<]{1,200})</Key>`)   // S3, GCS
+	xmlNameRe = regexp.MustCompile(`<Name>([^<]{1,200})</Name>`) // Azure; in S3 it is the bucket itself
+)
 
 func sampleKeys(body string) []string {
 	var keys []string
-	for _, m := range xmlKeyRe.FindAllStringSubmatch(body, 6) {
-		keys = append(keys, m[1])
+	re := xmlKeyRe
+	if strings.Contains(body, "<EnumerationResults") {
+		re = xmlNameRe
+	}
+	for _, m := range re.FindAllStringSubmatch(body, 6) {
+		keys = append(keys, html(m[1]))
 	}
 	return keys
 }

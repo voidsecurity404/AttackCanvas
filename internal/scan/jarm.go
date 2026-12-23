@@ -29,6 +29,7 @@ func (s JARMSource) Applicable(t core.Target) bool { return s.Cfg.JARM }
 const jarmParallel = 4 // endpoints at once; the probes of one endpoint are sequential
 
 func (s JARMSource) Run(ctx context.Context, c *core.Collector) error {
+	ctx = withScope(ctx, c)
 	eps := TLSSource(s).httpsEndpoints(c) // in scope and known to answer
 	sem := make(chan struct{}, jarmParallel)
 	var wg sync.WaitGroup
@@ -92,7 +93,7 @@ func jarmHash(ctx context.Context, host, port string) string {
 }
 
 func jarmProbe(ctx context.Context, addr string, hello []byte) ([]byte, error) {
-	d := net.Dialer{Timeout: 5 * time.Second}
+	d := scopedDialer(5 * time.Second)
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err

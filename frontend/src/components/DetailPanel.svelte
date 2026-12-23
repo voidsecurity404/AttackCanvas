@@ -2,7 +2,8 @@
   import Icon from "./Icon.svelte";
   import { tr } from "../lib/lang";
   import { app } from "../lib/state.svelte";
-  import { statusOf, statusClassOf, type Neighbor } from "../lib/graph";
+  import { statusOf, statusClassOf } from "../lib/graph";
+  import type { Neighbor } from "../lib/store";
   import { OpenURL, FetchPage } from "../lib/api";
   import type { graph } from "../lib/models";
   import NotesEditor from "./NotesEditor.svelte";
@@ -159,7 +160,7 @@
 
     {#if node.type === "finding" || node.type === "cve"}
       <div class="node-actions">
-        <button class="ghost sm" onclick={() => showPath(node.id)}><Icon name="path" /> {tr("Путь на графе")}</button>
+        <button class="ghost sm" onclick={() => showPath(node.id)}><Icon name="path" /> {tr("Путь на холсте")}</button>
         <button class="ghost sm" onclick={() => { app.openFinding = node.id; app.mode = "findings"; app.selected = null; }}><Icon name="findings" /> {tr("Статус и исправление")}</button>
       </div>
     {/if}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -84,13 +85,16 @@ func (s WebChecksSource) checkCORS(ctx context.Context, c *core.Collector, base,
 	}
 }
 
+// detachedHeadRe is a HEAD that names a commit instead of a branch.
+var detachedHeadRe = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
 // checkGit verifies an exposed .git repository by content, not just status.
 func (s WebChecksSource) checkGit(ctx context.Context, c *core.Collector, base, baseID string) {
 	resp, body := s.do(ctx, http.MethodGet, base+"/.git/HEAD", nil)
 	if resp == nil || resp.StatusCode != 200 {
 		return
 	}
-	if strings.HasPrefix(strings.TrimSpace(string(body)), "ref:") {
+	if head := strings.TrimSpace(string(body)); strings.HasPrefix(head, "ref:") || detachedHeadRe.MatchString(head) {
 		c.Finding("high", "git-exposed:"+base, "Открыт репозиторий .git",
 			base+"/.git/ открыт — можно скачать исходный код и историю (git-dumper).", baseID)
 		c.Evidence("git-exposed:"+base, httpEvidence("GET", base+"/.git/HEAD", "", resp, firstLine(string(body))))
@@ -103,9 +107,7 @@ func (s WebChecksSource) checkEnv(ctx context.Context, c *core.Collector, base, 
 	if resp == nil || resp.StatusCode != 200 {
 		return
 	}
-	b := string(body)
-	if strings.Contains(b, "=") && (strings.Contains(b, "APP_") || strings.Contains(b, "DB_") ||
-		strings.Contains(b, "SECRET") || strings.Contains(b, "API_KEY") || strings.Contains(b, "PASSWORD")) {
+	if b := envFile(string(body)); b != "" {
 		c.Finding("critical", "env-exposed:"+base, "Открыт файл .env",
 			base+"/.env открыт — могут быть раскрыты секретные ключи и пароли.", baseID)
 		c.Evidence("env-exposed:"+base, httpEvidence("GET", base+"/.env", "", resp, envKeys(b)))
@@ -119,10 +121,16 @@ func (s WebChecksSource) checkDirListing(ctx context.Context, c *core.Collector,
 		return
 	}
 	b := string(body)
-	if strings.Contains(b, "<title>Index of /") || strings.Contains(b, "Directory listing for") {
+	proof := ""
+	for _, s := range []string{"<title>Index of /", "Directory listing for"} {
+		if strings.Contains(b, s) {
+			proof = s
+		}
+	}
+	if proof != "" {
 		c.Finding("low", "dirlisting:"+base, "Открыт листинг каталога (directory listing)",
 			base+" показывает список файлов — autoindex нужно отключить.", baseID)
-		c.Evidence("dirlisting:"+base, httpEvidence("GET", base+"/", "", resp, "<title>Index of /"))
+		c.Evidence("dirlisting:"+base, httpEvidence("GET", base+"/", "", resp, proof))
 	}
 }
 
@@ -132,10 +140,13 @@ func (s WebChecksSource) checkMethods(ctx context.Context, c *core.Collector, ba
 	if resp == nil {
 		return
 	}
-	allow := strings.ToUpper(resp.Header.Get("Allow"))
+	allow := map[string]bool{} // whole names: PROPPATCH is not PATCH
+	for _, m := range strings.Split(strings.Join(resp.Header.Values("Allow"), ","), ",") {
+		allow[strings.ToUpper(strings.TrimSpace(m))] = true
+	}
 	var risky []string
 	for _, m := range []string{"PUT", "DELETE", "TRACE", "CONNECT", "PATCH"} {
-		if strings.Contains(allow, m) {
+		if allow[m] {
 			risky = append(risky, m)
 		}
 	}

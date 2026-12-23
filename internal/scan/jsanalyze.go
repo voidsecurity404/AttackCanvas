@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	stdhtml "html"
 	"io"
 	"net/http"
 	"net/url"
@@ -62,23 +63,27 @@ func (s JSAnalyzeSource) Run(ctx context.Context, c *core.Collector) error {
 
 	// Collect script URLs from each live base page.
 	scripts := map[string]string{} // script URL -> base it belongs to
+	var order []string             // script URLs as found, at most maxJSFiles
 	for _, base := range bases {
 		if !inScopeURL(c, base) {
 			continue
 		}
 		_, body := s.get(ctx, base)
 		for _, m := range scriptSrcRe.FindAllSubmatch(body, -1) {
-			if abs := absURL(base, string(m[1])); abs != "" {
-				if _, ok := scripts[abs]; !ok {
-					scripts[abs] = base
-				}
+			abs := absURL(base, stdhtml.UnescapeString(string(m[1])))
+			if abs == "" || len(order) >= maxJSFiles || !inScopeURL(c, abs) {
+				continue
+			}
+			if _, ok := scripts[abs]; !ok {
+				scripts[abs] = base
+				order = append(order, abs)
 			}
 		}
-		if len(scripts) >= maxJSFiles {
+		if len(order) >= maxJSFiles {
 			break
 		}
 	}
-	if len(scripts) == 0 {
+	if len(order) == 0 {
 		return nil
 	}
 
@@ -99,13 +104,14 @@ func (s JSAnalyzeSource) Run(ctx context.Context, c *core.Collector) error {
 	}
 	var maps []sourceMap
 
-	for jsURL, base := range scripts {
+	for _, jsURL := range order {
+		base := scripts[jsURL]
 		wg.Add(1)
 		sem <- struct{}{}
 		go func(jsURL, base string) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			if ctx.Err() != nil || !inScopeURL(c, jsURL) {
+			if ctx.Err() != nil {
 				return
 			}
 			status, body := s.get(ctx, jsURL)
@@ -126,7 +132,9 @@ func (s JSAnalyzeSource) Run(ctx context.Context, c *core.Collector) error {
 					continue
 				}
 				mu.Lock()
-				if _, ok := endpoints[abs]; !ok && len(endpoints) < maxEndpoints {
+				// Several scripts may name one endpoint: the first id wins, whatever
+				// order the downloads finish in.
+				if old, ok := endpoints[abs]; !ok || jsID < old {
 					endpoints[abs] = jsID
 				}
 				mu.Unlock()
@@ -157,6 +165,9 @@ func (s JSAnalyzeSource) Run(ctx context.Context, c *core.Collector) error {
 		eps = append(eps, ep)
 	}
 	sort.Strings(eps)
+	if len(eps) > maxEndpoints {
+		eps = eps[:maxEndpoints]
+	}
 	for _, ep := range eps {
 		id := c.Node(graph.NodeURL, ep, trimToPath(ep), map[string]any{"source": "js", "discovered": true})
 		c.Edge(endpoints[ep], id, "endpoint")

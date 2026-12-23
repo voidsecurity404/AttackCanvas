@@ -21,7 +21,7 @@ func Markdown(d graph.Delta, target, lang string) string {
 	byType := groupByType(d)
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", fmt.Sprintf(tr("Отчёт osint-forge — %s"), target))
-	fmt.Fprintf(&b, "_%s · %s_\n\n", time.Now().Format("2006-01-02 15:04"), fmt.Sprintf(tr("узлов: %d, связей: %d"), len(d.Nodes), len(d.Edges)))
+	fmt.Fprintf(&b, "_%s · %s_\n\n", scanTime(d).Format("2006-01-02 15:04"), fmt.Sprintf(tr("узлов: %d, связей: %d"), len(d.Nodes), len(d.Edges)))
 
 	b.WriteString(mdHead(tr, "Сводка", "Тип", "Количество"))
 	for _, t := range []graph.NodeType{graph.NodeSubdomain, graph.NodeIP, graph.NodePort, graph.NodeService, graph.NodeCVE, graph.NodeFinding, graph.NodeURL} {
@@ -253,15 +253,27 @@ func SARIF(d graph.Delta, target string) ([]byte, error) {
 	type sarifLocation struct {
 		PhysicalLocation sarifPhysical `json:"physicalLocation"`
 	}
+	type sarifSuppress struct {
+		Kind          string `json:"kind"`
+		Justification string `json:"justification"`
+	}
 	type sarifResult struct {
 		RuleID    string          `json:"ruleId"`
 		Level     string          `json:"level"`
 		Message   sarifMsg        `json:"message"`
 		Locations []sarifLocation `json:"locations"`
+		Suppress  []sarifSuppress `json:"suppressions,omitempty"`
 	}
 	where := affected(d)
 	rules := map[string]sarifRule{}
-	var results []sarifResult
+	results := []sarifResult{} // never null: that is not valid SARIF
+	// What the user closed stays in the log, but does not raise an alert.
+	closed := map[string]string{}
+	for _, f := range insight.Findings(d) {
+		if !f.Open() {
+			closed[f.ID] = f.Status
+		}
+	}
 	add := func(ruleID, name, level, text, nodeID string, props map[string]any) {
 		if _, ok := rules[ruleID]; !ok {
 			rules[ruleID] = sarifRule{ID: ruleID, Name: ruleID, ShortDescription: sarifMsg{Text: name}, Properties: props}
@@ -273,8 +285,12 @@ func SARIF(d graph.Delta, target string) ([]byte, error) {
 		if loc == "" {
 			loc = "unknown"
 		}
-		results = append(results, sarifResult{RuleID: ruleID, Level: level, Message: sarifMsg{Text: text},
-			Locations: []sarifLocation{{PhysicalLocation: sarifPhysical{ArtifactLocation: sarifArtifact{URI: loc}}}}})
+		res := sarifResult{RuleID: ruleID, Level: level, Message: sarifMsg{Text: text},
+			Locations: []sarifLocation{{PhysicalLocation: sarifPhysical{ArtifactLocation: sarifArtifact{URI: loc}}}}}
+		if st := closed[nodeID]; st != "" {
+			res.Suppress = []sarifSuppress{{Kind: "external", Justification: st}}
+		}
+		results = append(results, res)
 	}
 	for _, n := range d.Nodes {
 		switch n.Type {
@@ -310,7 +326,7 @@ func SARIF(d graph.Delta, target string) ([]byte, error) {
 			"results": results,
 			"properties": map[string]any{
 				"target":  target,
-				"scanned": time.Now().UTC().Format(time.RFC3339),
+				"scanned": scanTime(d).UTC().Format(time.RFC3339),
 			},
 		}},
 	}
@@ -339,6 +355,14 @@ func groupByType(d graph.Delta) map[graph.NodeType][]*graph.Node {
 // mdCell makes a string safe for a single Markdown table cell.
 func mdCell(s string) string {
 	s = strings.ReplaceAll(s, "|", "\\|")
-	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s)
 	return strings.TrimSpace(s)
+}
+
+// scanTime is when the scan was made; now for a graph that does not say.
+func scanTime(d graph.Delta) time.Time {
+	if d.ScannedAt > 0 {
+		return time.UnixMilli(d.ScannedAt)
+	}
+	return time.Now()
 }

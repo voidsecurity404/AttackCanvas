@@ -178,7 +178,7 @@ func main() {
 	}
 
 	var hits []gateHit
-	allComplete := true
+	allComplete, allWritten := true, true
 	for i, t := range targets {
 		if ctx.Err() != nil {
 			allComplete = false
@@ -215,11 +215,14 @@ func main() {
 			n, err := g.ExportVault(dir)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, tr("экспорт Obsidian:"), err)
+				allWritten = false
 			} else {
 				fmt.Printf(tr("Хранилище Obsidian: %d заметок → %s\n"), n, dir)
 			}
 		}
-		writeReports(snap, label, multi, *jsonOut, *mdOut, *csvOut, *sarifOut, *htmlOut)
+		if !writeReports(snap, label, multi, *jsonOut, *mdOut, *csvOut, *sarifOut, *htmlOut) {
+			allWritten = false
+		}
 
 		// History / diff (diff first: Save may replace an identical last scan).
 		var newIDs map[string]bool
@@ -263,7 +266,11 @@ func main() {
 		}
 	}
 
+	// A pipeline that asked for a report must not go on without it.
 	if *failOn == "" {
+		if !allWritten {
+			os.Exit(4)
+		}
 		return
 	}
 	scopeNote := ""
@@ -280,6 +287,9 @@ func main() {
 	if !allComplete {
 		fmt.Fprintln(os.Stderr, tr("\n⚠ CI-проверка не выполнена: сканирование неполное"))
 		os.Exit(3)
+	}
+	if !allWritten {
+		os.Exit(4)
 	}
 	fmt.Fprintf(os.Stderr, tr("\n✔ CI-проверка пройдена: находок с серьёзностью ≥ %s%s нет\n"), *failOn, scopeNote)
 }
@@ -318,7 +328,9 @@ func printSummary(label string, snap graph.Delta) {
 	}
 }
 
-func writeReports(snap graph.Delta, label string, multi bool, jsonOut, mdOut, csvOut, sarifOut, htmlOut string) {
+// writeReports reports whether every requested file was written.
+func writeReports(snap graph.Delta, label string, multi bool, jsonOut, mdOut, csvOut, sarifOut, htmlOut string) bool {
+	ok := true
 	snap = i18n.Delta(lang, snap)
 	write := func(path string, data []byte, err error, kind string) {
 		path = outPath(path, label, multi)
@@ -327,10 +339,12 @@ func writeReports(snap graph.Delta, label string, multi bool, jsonOut, mdOut, cs
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, kind+tr(" экспорт:"), err)
+			ok = false
 			return
 		}
 		if err := os.WriteFile(path, data, 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, kind+tr(" запись:"), err)
+			ok = false
 			return
 		}
 		fmt.Printf("%s → %s\n", kind, path)
@@ -353,4 +367,5 @@ func writeReports(snap graph.Delta, label string, multi bool, jsonOut, mdOut, cs
 	if htmlOut != "" {
 		write(htmlOut, []byte(report.HTML(snap, label, lang)), nil, "HTML")
 	}
+	return ok
 }

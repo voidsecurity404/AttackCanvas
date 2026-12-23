@@ -35,7 +35,7 @@
     timer ??= window.setTimeout(() => {
       timer = undefined;
       load();
-    }, untrack(() => (o && app.running ? 1500 : 0)));
+    }, untrack(() => (o && app.running && o.target === app.graphTarget ? 1500 : 0)));
   });
   onDestroy(() => clearTimeout(timer));
 
@@ -69,14 +69,14 @@
     {:else if o}
       <div class="ov-head">
         <div>
-          <h1>{o.target || app.graphTarget}</h1>
+          <h1>{app.graphTarget || o.target}</h1>
           <p class="muted">
             {#if app.running}{tr("Идёт сканирование…")}{:else if o.scannedAt}{tr("Просканировано")} {when(o.scannedAt)}{/if}
             {#if o.partial && !app.running}<span class="pill st-reopened">{tr("неполное")}</span>{/if}
           </p>
         </div>
         {#if o.change}
-          <button class="ghost" onclick={() => compareScans(app.graphTarget)} title={tr("Сравнить два последних сканирования на графе")}>
+          <button class="ghost" onclick={() => compareScans(app.graphTarget)} title={tr("Сравнить два последних сканирования на холсте")}>
             <Icon name="compare" /> {tr("С прошлого раза:")} <b class="plus">+{o.change.added}</b> <b class="minus">−{o.change.removed}</b>
           </button>
         {/if}

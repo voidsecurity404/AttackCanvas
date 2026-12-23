@@ -20,7 +20,7 @@
   const base: Command[] = [
     { id: "v1", title: tr("Обзор"), hint: "1", run: go("overview") },
     { id: "v2", title: tr("Находки"), hint: "2", keywords: "findings cve", run: go("findings") },
-    { id: "v3", title: tr("Граф"), hint: "3", keywords: "graph", run: go("graph") },
+    { id: "v3", title: tr("Холст"), hint: "3", keywords: "graph canvas", run: go("graph") },
     { id: "v4", title: tr("Таблица"), hint: "4", keywords: "table", run: go("table") },
     { id: "v5", title: tr("Скриншоты"), hint: "5", keywords: "gallery", run: go("gallery") },
     { id: "risk", title: tr("Приоритеты"), run: () => (app.drawer = "risk") },
@@ -67,7 +67,7 @@
   }
   function key(e: KeyboardEvent) {
     if (e.key === "Escape") close();
-    else if (e.key === "ArrowDown") at = Math.min(at + 1, items.length - 1);
+    else if (e.key === "ArrowDown") at = Math.max(0, Math.min(at + 1, items.length - 1));
     else if (e.key === "ArrowUp") at = Math.max(at - 1, 0);
     else if (e.key === "Enter") run(items[at]);
     else return;

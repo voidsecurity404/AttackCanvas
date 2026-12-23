@@ -131,7 +131,11 @@ func (s NmapSource) scan(ctx context.Context, c *core.Collector, args []string, 
 		}
 		return fmt.Errorf("nmap: %w", err)
 	}
+	return importNmap(c, out)
+}
 
+// importNmap adds the open ports and services of an nmap XML report.
+func importNmap(c *core.Collector, out []byte) error {
 	var run nmapRun
 	if err := xml.Unmarshal(out, &run); err != nil {
 		return fmt.Errorf("nmap xml: %w", err)

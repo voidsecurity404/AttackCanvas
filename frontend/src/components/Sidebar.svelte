@@ -7,7 +7,7 @@
   const VIEWS: { mode: Mode; icon: IconName; label: string }[] = [
     { mode: "overview", icon: "overview", label: tr("Обзор") },
     { mode: "findings", icon: "findings", label: tr("Находки") },
-    { mode: "graph", icon: "graph", label: tr("Граф") },
+    { mode: "graph", icon: "graph", label: tr("Холст") },
     { mode: "table", icon: "table", label: tr("Таблица") },
     { mode: "gallery", icon: "gallery", label: tr("Скриншоты") },
   ];

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tr } from "./lib/lang";
   import { onMount } from "svelte";
-  import { GraphView } from "./lib/graph";
+  import { CanvasView } from "./lib/canvas";
   import {
     NmapInstalled,
     Snapshot,
@@ -35,8 +35,27 @@
 
   let graphEl: HTMLDivElement;
   let graphSearch = $state("");
+  let hits = $state(0);
+  let hitAt = $state(0);
+  // The user's own arrangement of the canvas is remembered per target; a
+  // comparison of two scans is a picture of its own.
+  $effect(() => {
+    const key = app.diff ? "" : app.graphTarget; // read first: app.view is not reactive
+    app.view?.setKey(key);
+  });
   function runGraphSearch() {
-    app.view?.search(graphSearch.trim());
+    hits = app.view?.search(graphSearch) ?? 0;
+    hitAt = hits ? 1 : 0;
+  }
+
+  function searchKey(e: KeyboardEvent) {
+    if (e.key === "Enter") hitAt = app.view?.nextMatch(e.shiftKey ? -1 : 1) ?? 0;
+    else if (e.key === "Escape" && graphSearch) {
+      graphSearch = "";
+      runGraphSearch();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
   }
 
   // Delta coalescing buffer (plain, non-reactive).
@@ -52,13 +71,11 @@
   }
 
   onMount(() => {
-    const view = new GraphView(graphEl, (n) => (app.selected = n));
+    const view = new CanvasView(graphEl, (n) => (app.selected = n));
     app.view = view;
-    view.onLayoutBusy = (b) => (app.layoutBusy = b);
     // Read-only diagnostics handle (layout quality checks from the console/E2E).
     (window as any).__osintForge = { view };
     view.onTap = () => (app.statusFilter = null); // any graph click replaces the status highlight
-    view.selectOnSingleTap = () => !!app.selected;
     NmapInstalled().then((v) => (app.nmapOk = v)).catch(() => {});
 
     // Coalesce bursts of deltas into one apply per animation frame. A setTimeout
@@ -68,7 +85,6 @@
       try {
         flushPending();
         app.refreshCounts();
-        if (app.running) view.fitDuringScan();
       } catch (err) {
         console.error("graph flush failed", err);
         rafScheduled = false;
@@ -119,6 +135,7 @@
       app.running = true;
       app.cancelling = false;
       view.reset();
+      graphSearch = "";
       app.refreshCounts();
       app.loadNotes(s.target);
       if (s.monitor) app.flash(tr("Запущено сканирование мониторинга: ") + s.target);
@@ -135,7 +152,9 @@
     });
 
     // Full re-sync from the server: on SSE reconnect and when opened mid-scan.
+    let retry: number | undefined;
     const resync = async () => {
+      clearTimeout(retry);
       const gen = scanGen;
       try {
         const [snap, st, tm, ov] = await Promise.all([Snapshot(), Status(), Timings(), OverviewGet()]);
@@ -155,12 +174,17 @@
         app.loadNotes();
         app.refreshCounts();
         if (!st.running) view.finalize();
-      } catch {}
+      } catch {
+        // The server is still starting or was restarted: without another try the
+        // page would stay empty although a graph is there.
+        if (gen === scanGen) retry = window.setTimeout(resync, 3000);
+      }
     };
     const offReconnect = OnReconnect(resync);
     resync();
 
     return () => {
+      clearTimeout(retry);
       offReconnect();
       offDelta();
       offLog();
@@ -219,13 +243,16 @@
       <div class="graph-empty">
         <Icon name="graph" size={40} />
         <p>{tr("Введите домен или IP-адрес вверху и нажмите")} <b>{tr("«Сканировать»")}</b>.</p>
-        <p class="muted sm">{tr("На графе: клик по узлу — подсветить связи,")} <b>{tr("двойной клик")}</b> {tr("— подробности; колесо — масштаб.")}</p>
+        <p class="muted sm">{tr("На холсте: клик по карточке — связи и подробности; карточки и рамки можно перетаскивать; колесо — масштаб.")}</p>
         <button class="primary" onclick={openDemo}><Icon name="demo" /> {tr("Посмотреть пример")}</button>
       </div>
     {/if}
     {#if app.mode === "graph"}
       <div class="graph-search">
-        <input type="search" data-search placeholder={tr("Поиск по графу…")} aria-label={tr("Поиск по графу…")} bind:value={graphSearch} oninput={runGraphSearch} />
+        <input type="search" data-search placeholder={tr("Поиск на холсте…")} aria-label={tr("Поиск на холсте…")} bind:value={graphSearch} oninput={runGraphSearch} onkeydown={searchKey} />
+        {#if graphSearch.trim()}
+          <span class="graph-hits" class:none={!hits} role="status">{hits ? `${hitAt} / ${hits}` : tr("Ничего не найдено")}</span>
+        {/if}
       </div>
     {/if}
     {#if app.mode === "overview"}<Overview />{/if}
@@ -247,7 +274,7 @@
       <button title={tr("Увеличить")} aria-label={tr("Увеличить")} onclick={() => app.view?.zoomBy(1.25)}><Icon name="plus" /></button>
       <button title={tr("Уменьшить")} aria-label={tr("Уменьшить")} onclick={() => app.view?.zoomBy(0.8)}><Icon name="minus" /></button>
       <button title={tr("Показать всё")} aria-label={tr("Показать всё")} onclick={() => app.view?.fit()}><Icon name="fit" /></button>
-      <button title={tr("Разложить заново")} aria-label={tr("Разложить заново")} onclick={() => app.view?.relayout()}><Icon name="refresh" /></button>
+      <button title={tr("Разложить заново (сбросить перемещения)")} aria-label={tr("Разложить заново")} onclick={() => app.view?.relayout()}><Icon name="refresh" /></button>
     </div>
     {/if}
 

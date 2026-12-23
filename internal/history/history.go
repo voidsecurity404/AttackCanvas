@@ -68,7 +68,14 @@ func Save(target string, d graph.Delta) (string, error) {
 	ids := scanIDs(dir)
 	// Nanosecond granularity so two scans in the same second never collide.
 	path := filepath.Join(dir, strconv.FormatInt(time.Now().UnixNano(), 10)+".json")
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	// Write aside, then rename: a crash or a full disk must not leave half a scan.
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		_ = os.Remove(tmp)
+		return "", err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
 		return "", err
 	}
 	if len(ids) > 0 {
@@ -188,12 +195,19 @@ func DiffAgainstPrevious(target string, current graph.Delta) (Diff, error) {
 	return diff, nil
 }
 
-// DiffLastTwo compares the two most recent stored snapshots. Use this after the
-// current scan has already been saved (e.g. an on-demand "what changed?").
+// DiffLastTwo compares the two most recent COMPLETE stored snapshots. Use this
+// after the current scan has already been saved (e.g. an on-demand "what
+// changed?").
 func DiffLastTwo(target string) (Diff, error) {
-	snaps, err := loadAll(target)
+	all, err := loadAll(target)
 	if err != nil {
 		return Diff{Target: target}, err
+	}
+	snaps := make([]snapshot, 0, len(all))
+	for _, s := range all {
+		if !s.Delta.Partial {
+			snaps = append(snaps, s)
+		}
 	}
 	diff := Diff{Target: target}
 	if len(snaps) < 2 {
@@ -242,6 +256,9 @@ func sanitize(s string) string {
 	out := b.String()
 	if out == "" {
 		return "target"
+	}
+	if strings.Trim(out, ".") == "" {
+		return "_" // "..": not a name but a way out of the folder
 	}
 	return out
 }
@@ -331,12 +348,14 @@ func scanIDs(dir string) []string {
 			ids = append(ids, id)
 		}
 	}
-	sort.Slice(ids, func(i, j int) bool {
-		a, _ := strconv.ParseInt(ids[i], 10, 64)
-		b, _ := strconv.ParseInt(ids[j], 10, 64)
-		return a < b
-	})
+	sort.Slice(ids, func(i, j int) bool { return scanNano(ids[i]) < scanNano(ids[j]) })
 	return ids
+}
+
+// scanNano is the time a scan id stands for.
+func scanNano(id string) int64 {
+	n, _ := strconv.ParseInt(id, 10, 64)
+	return n
 }
 
 // List returns the stored scans of a target, newest first.
@@ -447,7 +466,8 @@ type Compare struct {
 }
 
 // CompareScans diffs scan `from` (older) against scan `to` (newer). An empty
-// `from` means "the scan just before `to`".
+// `to` means the newest scan, an empty `from` "the scan just before `to`". Both
+// defaults pass over stopped scans: what those did not reach would look new.
 func CompareScans(target, from, to string) (Compare, error) {
 	c := Compare{Target: sanitize(target), From: from, To: to}
 	dir, err := dirFor(target, false)
@@ -459,13 +479,24 @@ func CompareScans(target, from, to string) (Compare, error) {
 		return c, ErrNoScans
 	}
 	c.Target = readLabel(dir, c.Target)
+	complete := func(id string) bool {
+		d, err := Load(target, id)
+		return err == nil && !d.Partial
+	}
 	if to == "" {
 		to = ids[len(ids)-1]
+		for i := len(ids) - 1; i >= 0; i-- {
+			if complete(ids[i]) {
+				to = ids[i]
+				break
+			}
+		}
 	}
 	if from == "" {
-		for i, id := range ids {
-			if id == to && i > 0 {
-				from = ids[i-1]
+		at := sort.Search(len(ids), func(i int) bool { return scanNano(ids[i]) >= scanNano(to) })
+		for i := at - 1; i >= 0 && from == ""; i-- {
+			if complete(ids[i]) {
+				from = ids[i]
 			}
 		}
 	}

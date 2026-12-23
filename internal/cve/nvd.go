@@ -8,12 +8,17 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
 
 // nvdEndpoint is the NVD 2.0 CVE API.
 const nvdEndpoint = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+
+// nvdPage is NVD's largest page. NVD lists the oldest CVEs first, so a short
+// page would leave out the newest ones, whatever their severity.
+const nvdPage = "2000"
 
 // Client queries the NVD API, respecting its rate limits. NVD allows ~5 requests
 // per 30s without a key and ~50/30s with one; we serialize requests and space
@@ -67,11 +72,13 @@ type nvdResponse struct {
 		CVE struct {
 			ID           string `json:"id"`
 			Published    string `json:"published"`
+			Status       string `json:"vulnStatus"`
 			Descriptions []struct {
 				Lang  string `json:"lang"`
 				Value string `json:"value"`
 			} `json:"descriptions"`
 			Metrics struct {
+				V40 []nvdMetric `json:"cvssMetricV40"`
 				V31 []nvdMetric `json:"cvssMetricV31"`
 				V30 []nvdMetric `json:"cvssMetricV30"`
 				V2  []nvdMetric `json:"cvssMetricV2"`
@@ -81,6 +88,7 @@ type nvdResponse struct {
 }
 
 type nvdMetric struct {
+	Type     string `json:"type"` // Primary (NVD itself) or Secondary
 	CVSSData struct {
 		BaseScore    float64 `json:"baseScore"`
 		BaseSeverity string  `json:"baseSeverity"`
@@ -90,13 +98,13 @@ type nvdMetric struct {
 
 // QueryCPE fetches CVEs matching a CPE 2.3 string via virtualMatchString.
 func (c *Client) QueryCPE(ctx context.Context, cpe23 string) ([]Match, error) {
-	q := url.Values{"virtualMatchString": {cpe23}, "resultsPerPage": {"50"}}
+	q := url.Values{"virtualMatchString": {cpe23}, "resultsPerPage": {nvdPage}}
 	return c.query(ctx, q)
 }
 
 // QueryKeyword fetches CVEs by free-text keyword (fallback when no CPE).
 func (c *Client) QueryKeyword(ctx context.Context, keyword string) ([]Match, error) {
-	q := url.Values{"keywordSearch": {keyword}, "resultsPerPage": {"20"}}
+	q := url.Values{"keywordSearch": {keyword}, "resultsPerPage": {nvdPage}}
 	return c.query(ctx, q)
 }
 
@@ -129,6 +137,9 @@ func (c *Client) query(ctx context.Context, q url.Values) ([]Match, error) {
 
 	var out []Match
 	for _, v := range r.Vulnerabilities {
+		if strings.EqualFold(v.CVE.Status, "Rejected") {
+			continue // withdrawn: not a vulnerability
+		}
 		m := Match{ID: v.CVE.ID, Published: v.CVE.Published}
 		for _, d := range v.CVE.Descriptions {
 			if d.Lang == "en" {
@@ -136,7 +147,7 @@ func (c *Client) query(ctx context.Context, q url.Values) ([]Match, error) {
 				break
 			}
 		}
-		m.Score, m.Severity = pickMetric(v.CVE.Metrics.V31, v.CVE.Metrics.V30, v.CVE.Metrics.V2)
+		m.Score, m.Severity = pickMetric(v.CVE.Metrics.V31, v.CVE.Metrics.V30, v.CVE.Metrics.V40, v.CVE.Metrics.V2)
 		out = append(out, m)
 	}
 	// Most severe first.
@@ -144,13 +155,20 @@ func (c *Client) query(ctx context.Context, q url.Values) ([]Match, error) {
 	return out, nil
 }
 
-// pickMetric chooses the best available CVSS metric (v3.1 > v3.0 > v2).
+// pickMetric chooses the best available CVSS metric (v3.1 > v3.0 > v4.0 > v2),
+// NVD's own rating before a third party's.
 func pickMetric(groups ...[]nvdMetric) (float64, string) {
 	for _, g := range groups {
 		if len(g) == 0 {
 			continue
 		}
 		m := g[0]
+		for _, x := range g {
+			if x.Type == "Primary" {
+				m = x
+				break
+			}
+		}
 		sev := m.CVSSData.BaseSeverity
 		if sev == "" {
 			sev = m.BaseSeverity // CVSS v2 location

@@ -48,9 +48,6 @@
     {/if}
     <span class="sep" aria-hidden="true">|</span>
     <span>{tr("узлов:")} {app.liveCounts.nodes} {tr("· связей:")} {app.liveCounts.edges}</span>
-    {#if app.layoutBusy}
-      <span class="sep" aria-hidden="true">|</span><span class="layout-busy" title={tr("Узлы раскладываются так, чтобы не перекрываться (в фоне, интерфейс не блокируется)")}>{tr("Раскладка графа…")}</span>
-    {/if}
     {#if !app.nmapOk}
       <span class="sep" aria-hidden="true">|</span><span class="warn">{tr("nmap не установлен — резервный сканер")}</span>
     {/if}

@@ -43,7 +43,7 @@ type Collector struct {
 
 	// resolved holds the IPs that in-scope names resolved to during this scan.
 	// Shared (by pointer) between every source's collector.
-	resolved *ipSet
+	resolved *resolvedSet
 
 	mu      sync.Mutex
 	pending graph.Delta
@@ -51,22 +51,40 @@ type Collector struct {
 	nNodes, nEdges int // new nodes/edges this collector created (timing stats)
 }
 
-// ipSet is a concurrency-safe set of normalised IP strings.
-type ipSet struct {
-	mu sync.Mutex
-	m  map[string]bool
+// resolvedSet remembers what in-scope names resolved to. Local addresses are
+// kept apart: "localhost.example.com → 127.0.0.1" or "router.example.com →
+// 192.168.1.1" point at the user's own computer and network, not the target's.
+type resolvedSet struct {
+	mu         sync.Mutex
+	ips        map[string]bool
+	localIPs   map[string]bool
+	localHosts map[string]bool
+	// internal: the target itself lives on a local address, so the user scans
+	// an internal network and its other local addresses belong to the target.
+	internal bool
 }
 
-func (s *ipSet) add(ip string) {
-	s.mu.Lock()
-	s.m[ip] = true
-	s.mu.Unlock()
+func newResolvedSet() *resolvedSet {
+	return &resolvedSet{ips: map[string]bool{}, localIPs: map[string]bool{}, localHosts: map[string]bool{}}
 }
 
-func (s *ipSet) has(ip string) bool {
+func (s *resolvedSet) hasIP(ip string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.m[ip]
+	return s.ips[ip] || s.internal && s.localIPs[ip]
+}
+
+// refuses reports whether a name leads to a local address that is not the target's.
+func (s *resolvedSet) refuses(host string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.internal && s.localHosts[host]
+}
+
+// IsLocalIP reports whether an address only means something on this computer or
+// its network: loopback, private, link-local (cloud metadata), unspecified.
+func IsLocalIP(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() || ip.IsMulticast() || ip.IsLinkLocalUnicast()
 }
 
 // normIP returns the canonical form of an IP literal (brackets stripped), or "".
@@ -87,7 +105,7 @@ func (c *Collector) added() (int, int) {
 
 // NewCollector creates a collector bound to a graph and emitter.
 func NewCollector(t Target, g *graph.Graph, em Emitter) *Collector {
-	return &Collector{Target: t, g: g, em: em, resolved: &ipSet{m: map[string]bool{}}}
+	return &Collector{Target: t, g: g, em: em, resolved: newResolvedSet()}
 }
 
 // SetScope sets the active-probing allowlist.
@@ -107,10 +125,10 @@ func (c *Collector) InScope(host string) bool {
 		return false
 	}
 	if c.scope.Allows(host) {
-		return true
+		return c.resolved == nil || !c.resolved.refuses(graph.HostKey(host))
 	}
 	if ip := normIP(host); ip != "" && c.resolved != nil {
-		return c.resolved.has(ip)
+		return c.resolved.hasIP(ip)
 	}
 	return false
 }
@@ -123,8 +141,27 @@ func (c *Collector) MarkResolved(host, ip string) {
 	if c.resolved == nil || !c.scope.Allows(host) {
 		return
 	}
-	if n := normIP(ip); n != "" {
-		c.resolved.add(n)
+	n := normIP(ip)
+	if n == "" {
+		return
+	}
+	host = graph.HostKey(host)
+	local := IsLocalIP(net.ParseIP(n)) && !c.scope.Allows(n)
+	r := c.resolved
+	r.mu.Lock()
+	news := false
+	switch {
+	case !local:
+		r.ips[n] = true
+	case host == c.Target.Domain:
+		r.internal, r.localIPs[n] = true, true
+	default:
+		news = !r.localHosts[host]
+		r.localIPs[n], r.localHosts[host] = true, true
+	}
+	r.mu.Unlock()
+	if news {
+		c.Log(LogInfo, host+" → "+n+": локальный адрес, активно не сканируется (если это сеть цели, добавьте адрес в область)")
 	}
 }
 
@@ -142,6 +179,12 @@ func (c *Collector) forSource(name string) *Collector {
 // re-emitting was a bug: the UI only ever saw the first source's props.
 func (c *Collector) Node(t graph.NodeType, key, label string, props map[string]any) string {
 	key = strings.TrimSpace(key)
+	if t == graph.NodeSubdomain || t == graph.NodeDomain {
+		if strings.EqualFold(strings.TrimSuffix(label, "."), strings.TrimSuffix(key, ".")) {
+			label = graph.HostKey(key)
+		}
+		key = graph.HostKey(key)
+	}
 	if key == "" {
 		return "" // e.g. a null MX "." — never create a nameless "subdomain:" node
 	}
@@ -227,6 +270,11 @@ func (c *Collector) rootID() string {
 func (c *Collector) HostID(host string) string {
 	id, _ := c.g.Resolve(graph.NodeID(graph.NodeSubdomain, host))
 	return id
+}
+
+// Find returns the id of the node of a host name or IP, if there is one.
+func (c *Collector) Find(host string) (string, bool) {
+	return c.g.Resolve(graph.NodeID(graph.NodeSubdomain, host))
 }
 
 // Flush sends everything buffered since the last flush to the UI.

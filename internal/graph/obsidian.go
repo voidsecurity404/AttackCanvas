@@ -21,15 +21,23 @@ func (g *Graph) ExportVault(dir string) (int, error) {
 	}
 
 	// Assign a unique, filesystem-safe basename to each node.
+	// In id order, so the same graph always gets the same names; compared without
+	// letter case, because Windows and macOS would overwrite one with the other.
 	base := make(map[string]string, len(g.nodes))
 	used := map[string]bool{}
-	for id, n := range g.nodes {
+	ids := make([]string, 0, len(g.nodes))
+	for id := range g.nodes {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		n := g.nodes[id]
 		name := safeName(string(n.Type) + " - " + displayKey(n))
 		candidate := name
-		for i := 2; used[candidate]; i++ {
+		for i := 2; used[strings.ToLower(candidate)]; i++ {
 			candidate = fmt.Sprintf("%s (%d)", name, i)
 		}
-		used[candidate] = true
+		used[strings.ToLower(candidate)] = true
 		base[id] = candidate
 	}
 
@@ -46,7 +54,8 @@ func (g *Graph) ExportVault(dir string) (int, error) {
 	}
 
 	written := 0
-	for id, n := range g.nodes {
+	for _, id := range ids {
+		n := g.nodes[id]
 		var b strings.Builder
 		// YAML frontmatter for Obsidian properties.
 		b.WriteString("---\n")
@@ -67,7 +76,12 @@ func (g *Graph) ExportVault(dir string) (int, error) {
 
 		links := adj[id]
 		if len(links) > 0 {
-			sort.Slice(links, func(i, j int) bool { return links[i].rel < links[j].rel })
+			sort.Slice(links, func(i, j int) bool {
+				if links[i].rel != links[j].rel {
+					return links[i].rel < links[j].rel
+				}
+				return links[i].neighbor < links[j].neighbor
+			})
 			b.WriteString("## Connections\n\n")
 			for _, l := range links {
 				arrow := "→"

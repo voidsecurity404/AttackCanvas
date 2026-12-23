@@ -96,7 +96,7 @@
   </div>
   <div class="top-actions">
     <button class="ghost" onclick={() => compareScans(app.graphTarget)} disabled={app.running || app.demo || !app.graphTarget}
-      title={tr("Сравнить два последних сканирования на графе")}><Icon name="compare" /> <span class="wide-only">{tr("Сравнить")}</span></button>
+      title={tr("Сравнить два последних сканирования на холсте")}><Icon name="compare" /> <span class="wide-only">{tr("Сравнить")}</span></button>
     <div class="dropdown">
       <button class="ghost" disabled={app.running || empty} title={tr("Экспорт отчёта")} aria-haspopup="menu" aria-expanded={showExport}
         onclick={(e) => { e.stopPropagation(); showExport = !showExport; }}><Icon name="download" /> <span class="wide-only">{tr("Экспорт")}</span> <Icon name="down" size={14} /></button>
