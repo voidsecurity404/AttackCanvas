@@ -239,6 +239,8 @@ var catalog = [][2]string{
 	{"вход: после отправки всё ещё видна форма логина — проверьте логин/пароль", "login: the login form is still shown after submitting — check the username/password"},
 	{"вход выполнен: сессия установлена (cookie: %d)", "logged in: session established (cookies: %d)"},
 	{"форма логина не найдена", "login form not found"},
+	{"Нарушение контроля доступа (ресурс доступен без авторизации)", "Broken access control (resource reachable without authorization)"},
+	{"Защищённый ресурс возвращает те же данные без сессии — проверка авторизации отсутствует (forced browsing, основа IDOR).", "The protected resource returns the same data with no session — the authorization check is missing (forced browsing, the basis of IDOR)."},
 	{"проверено веб-портов: %d", "web ports checked: %d"},
 	{"js-analyze: скриптов {}, эндпоинтов {}, секретов {}", "js-analyze: scripts {}, endpoints {}, secrets {}"},
 	{"Файл раскрывает структуру проекта: файлов {}.", "The file reveals the project structure: {} files."},

@@ -53,6 +53,7 @@ func Build(cfg config.Config, consent bool, store *cve.Store) []core.Source {
 			scan.JARMSource{Cfg: cfg},
 			scan.WebChecksSource{Cfg: cfg},
 			scan.InjectionSource{Cfg: cfg},
+			scan.AccessSource{Cfg: cfg}, // broken access control / forced browsing (needs a session)
 			scan.TakeoverSource{Cfg: cfg},
 			scan.BuiltinChecksSource{Cfg: cfg},
 			scan.NucleiSource{Cfg: cfg}, // optional: only if external nuclei is installed
