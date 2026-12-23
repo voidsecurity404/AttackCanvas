@@ -26,6 +26,7 @@ func (a *App) OpenScan(target, id string) (graph.Delta, error) {
 	a.g = graph.FromDelta(d)
 	a.target = target
 	a.timings = nil
+	a.scannedAt = scanTime(d)
 	snap := a.g.Snapshot()
 	a.mu.Unlock()
 	// Other open tabs must redraw too, or they keep showing the old graph.
@@ -65,5 +66,11 @@ func (a *App) annotated(d graph.Delta) graph.Delta {
 	if err != nil {
 		return d
 	}
-	return notes.Annotate(d, all)
+	a.mu.Lock()
+	at := a.scannedAt
+	a.mu.Unlock()
+	if !at.IsZero() {
+		d.ScannedAt = at.UnixMilli()
+	}
+	return notes.Annotate(d, all, at)
 }

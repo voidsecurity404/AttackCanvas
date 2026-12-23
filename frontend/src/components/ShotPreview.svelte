@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "../lib/lang";
   // Screenshot of the page behind a node, shown in the detail panel right under
   // «Открыть в браузере / Показать HTML».
   //  - URL nodes: the stored screenshot, or one taken on demand. Pages the scan
@@ -78,10 +79,10 @@
     const t = Date.parse(iso);
     if (isNaN(t)) return "";
     const s = Math.max(0, Math.round((Date.now() - t) / 1000));
-    if (s < 60) return "только что";
-    if (s < 3600) return `${Math.round(s / 60)} мин. назад`;
-    if (s < 86400) return `${Math.round(s / 3600)} ч. назад`;
-    if (s < 7 * 86400) return `${Math.round(s / 86400)} дн. назад`;
+    if (s < 60) return tr("только что");
+    if (s < 3600) return tr("{0} мин. назад", Math.round(s / 60));
+    if (s < 86400) return tr("{0} ч. назад", Math.round(s / 3600));
+    if (s < 7 * 86400) return tr("{0} дн. назад", Math.round(s / 86400));
     return new Date(t).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
   }
 </script>
@@ -91,40 +92,40 @@
     {#if st.kind === "loading"}
       <div class="shot-frame shot-msg">
         <span class="spinner" aria-hidden="true"></span>
-        <span>Снимаем скриншот страницы…</span>
-        <small>обычно меньше секунды, на медленных сайтах — несколько секунд</small>
+        <span>{tr("Снимаем скриншот страницы…")}</span>
+        <small>{tr("обычно меньше секунды, на медленных сайтах — несколько секунд")}</small>
       </div>
     {:else if st.kind === "ready"}
       {@const src = screenshotURL(st.path, st.takenAt)}
-      <a class="shot-frame" href={src} target="_blank" rel="noopener" title="Открыть в полном размере">
+      <a class="shot-frame" href={src} target="_blank" rel="noopener" title={tr("Открыть в полном размере")}>
         <img
           {src}
-          alt="Скриншот страницы"
-          onerror={() => (st = { kind: "error", msg: "Изображение не загрузилось", retry: true })}
+          alt={tr("Скриншот страницы")}
+          onerror={() => (st = { kind: "error", msg: tr("Изображение не загрузилось"), retry: true })}
         />
       </a>
       <div class="shot-meta">
-        <span>📸 {ago(st.takenAt)}</span>
-        <button class="linkbtn" onclick={() => load(pageUrl!, { force: true })} title="Снять страницу заново">🔄 Обновить</button>
+        <span>{ago(st.takenAt)}</span>
+        <button class="linkbtn" onclick={() => load(pageUrl!, { force: true })} title={tr("Снять страницу заново")}>{tr("Обновить")}</button>
       </div>
     {:else if st.kind === "offer"}
       <div class="shot-frame shot-msg">
         <span>{st.msg}</span>
-        <button class="ghost sm" onclick={() => load(pageUrl!, {})}>📸 Сделать скриншот</button>
+        <button class="ghost sm" onclick={() => load(pageUrl!, {})}>{tr("Сделать скриншот")}</button>
       </div>
     {:else if st.kind === "error"}
       <div class="shot-frame shot-msg">
-        <span>❌ {st.msg}</span>
-        {#if st.retry}<button class="ghost sm" onclick={() => load(pageUrl!, { force: true })}>↻ Повторить</button>{/if}
+        <span>{st.msg}</span>
+        {#if st.retry}<button class="ghost sm" onclick={() => load(pageUrl!, { force: true })}>{tr("Повторить")}</button>{/if}
       </div>
     {/if}
   </div>
 {:else if linked && brokenLinked !== linked.path}
   <div class="shot-box" data-state="linked">
-    <a class="shot-frame" href={screenshotURL(linked.path)} target="_blank" rel="noopener" title="Открыть в полном размере">
+    <a class="shot-frame" href={screenshotURL(linked.path)} target="_blank" rel="noopener" title={tr("Открыть в полном размере")}>
       <!-- The file may have been deleted from the cache: hide instead of a broken image. -->
-      <img src={screenshotURL(linked.path)} alt="Скриншот страницы" onerror={() => (brokenLinked = linked!.path)} />
+      <img src={screenshotURL(linked.path)} alt={tr("Скриншот страницы")} onerror={() => (brokenLinked = linked!.path)} />
     </a>
-    <div class="shot-meta"><span class="shot-url">📸 {linked.url}</span></div>
+    <div class="shot-meta"><span class="shot-url">{linked.url}</span></div>
   </div>
 {/if}

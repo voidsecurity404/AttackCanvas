@@ -76,9 +76,11 @@ func (s WebChecksSource) checkCORS(ctx context.Context, c *core.Collector, base,
 	if acao == evil && acac {
 		c.Finding("high", "cors:"+base, "CORS настроен неверно (Origin отражается + credentials)",
 			"Сервер отражает любой Origin и разрешает credentials — возможна кража данных через другой сайт.", baseID)
+		c.Evidence("cors:"+base, httpEvidence("GET", base, "Origin: "+evil, resp, ""))
 	} else if acao == evil || acao == "*" && acac {
 		c.Finding("medium", "cors:"+base, "Слабая политика CORS",
 			"Access-Control-Allow-Origin разрешает доступ любому источнику.", baseID)
+		c.Evidence("cors:"+base, httpEvidence("GET", base, "Origin: "+evil, resp, ""))
 	}
 }
 
@@ -91,6 +93,7 @@ func (s WebChecksSource) checkGit(ctx context.Context, c *core.Collector, base, 
 	if strings.HasPrefix(strings.TrimSpace(string(body)), "ref:") {
 		c.Finding("high", "git-exposed:"+base, "Открыт репозиторий .git",
 			base+"/.git/ открыт — можно скачать исходный код и историю (git-dumper).", baseID)
+		c.Evidence("git-exposed:"+base, httpEvidence("GET", base+"/.git/HEAD", "", resp, firstLine(string(body))))
 	}
 }
 
@@ -105,6 +108,7 @@ func (s WebChecksSource) checkEnv(ctx context.Context, c *core.Collector, base, 
 		strings.Contains(b, "SECRET") || strings.Contains(b, "API_KEY") || strings.Contains(b, "PASSWORD")) {
 		c.Finding("critical", "env-exposed:"+base, "Открыт файл .env",
 			base+"/.env открыт — могут быть раскрыты секретные ключи и пароли.", baseID)
+		c.Evidence("env-exposed:"+base, httpEvidence("GET", base+"/.env", "", resp, envKeys(b)))
 	}
 }
 
@@ -118,6 +122,7 @@ func (s WebChecksSource) checkDirListing(ctx context.Context, c *core.Collector,
 	if strings.Contains(b, "<title>Index of /") || strings.Contains(b, "Directory listing for") {
 		c.Finding("low", "dirlisting:"+base, "Открыт листинг каталога (directory listing)",
 			base+" показывает список файлов — autoindex нужно отключить.", baseID)
+		c.Evidence("dirlisting:"+base, httpEvidence("GET", base+"/", "", resp, "<title>Index of /"))
 	}
 }
 
@@ -137,5 +142,6 @@ func (s WebChecksSource) checkMethods(ctx context.Context, c *core.Collector, ba
 	if len(risky) > 0 {
 		c.Finding("low", "http-methods:"+base, "Включены опасные HTTP-методы",
 			base+" разрешает методы: "+strings.Join(risky, ", "), baseID)
+		c.Evidence("http-methods:"+base, httpEvidence("OPTIONS", base, "", resp, ""))
 	}
 }

@@ -1,9 +1,10 @@
 // Shared, reactive UI state (Svelte 5 runes). Every component imports `app`.
 import type { GraphView } from "./graph";
 import type { core, graph } from "./models";
-import { NotesLoad, type Note, type SourceTiming } from "./api";
+import { NotesLoad, type Note, type Profile, type SourceTiming } from "./api";
+import { countKinds } from "./table";
 
-export type Mode = "graph" | "table" | "gallery";
+export type Mode = "overview" | "findings" | "graph" | "table" | "gallery";
 export type Drawer = "projects" | "risk" | null | "history" | "monitor" | "sources";
 
 export interface DiffInfo {
@@ -26,7 +27,11 @@ class AppState {
    * typing a new name after a scan used to file tags under the wrong target.
    */
   graphTarget = $state("");
-  consent = $state(false);
+  /** The user's choice of mode; active still asks for permission on every start. */
+  active = $state(false);
+  profile = $state<Profile>("standard");
+  /** The built-in sample scan is on screen. */
+  demo = $state(false);
   running = $state(false);
   /** «Остановить» was pressed; the server is still winding the scan down. */
   cancelling = $state(false);
@@ -43,10 +48,19 @@ class AppState {
   liveCounts = $state({ nodes: 0, edges: 0 });
   statusCounts = $state<Record<string, number>>({});
   statusFilter = $state<string | null>(null);
+  kindCounts = $state<Record<string, number>>({});
+  /** Node kinds switched off in the legend. */
+  hiddenKinds = $state<string[]>([]);
+  /** Open findings, for the sidebar badge. */
+  openFindings = $state(0);
+  /** Finding to open when the findings view appears. */
+  openFinding = $state<string | null>(null);
+  palette = $state(false);
+  settings = $state(false);
   /** Bumped whenever graph content changes, so derived views (table, gallery) recompute. */
   version = $state(0);
 
-  mode = $state<Mode>("graph");
+  mode = $state<Mode>("overview");
   drawer = $state<Drawer>(null);
   diff = $state<DiffInfo | null>(null);
   toast = $state("");
@@ -62,6 +76,7 @@ class AppState {
     if (!this.view) return;
     this.liveCounts = this.view.counts();
     this.statusCounts = this.view.statusCounts();
+    this.kindCounts = countKinds(this.view.allNodes());
     this.version++;
     // Keep the open detail panel fresh when the selected node's props change
     // mid-scan (e.g. a URL gains a screenshot, a service gains a CVE).
@@ -84,6 +99,11 @@ class AppState {
       this.notes = {};
     }
     this.view?.setTags(this.notes);
+  }
+
+  toggleKind(kind: string) {
+    this.hiddenKinds = this.hiddenKinds.includes(kind) ? this.hiddenKinds.filter((k) => k !== kind) : [...this.hiddenKinds, kind];
+    this.view?.setHiddenKinds(this.hiddenKinds);
   }
 
   toggleDrawer(d: Exclude<Drawer, null>) {

@@ -38,12 +38,22 @@ func TestMonitorAddListRemove(t *testing.T) {
 	}
 }
 
+func TestFormatAlertEnglish(t *testing.T) {
+	d := history.Diff{Added: []*graph.Node{{Type: "finding", Label: "Нет записи CAA"}}}
+	msg := formatAlert("example.com", d, "en")
+	for _, want := range []string{"changes on example.com", "+1 new", "No CAA record"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("missing %q:\n%s", want, msg)
+		}
+	}
+}
+
 func TestFormatAlert(t *testing.T) {
 	d := history.Diff{
 		Added:   []*graph.Node{{Type: "subdomain", Label: "new.example.com"}, {Type: "port", Label: "8080/tcp"}},
 		Removed: []*graph.Node{{Type: "url", Label: "http://example.com/old"}},
 	}
-	msg := formatAlert("example.com", d)
+	msg := formatAlert("example.com", d, "")
 	for _, want := range []string{"example.com", "+2 новых, −1 исчезло", "➕ subdomain: new.example.com", "➖ url:"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("alert missing %q:\n%s", want, msg)

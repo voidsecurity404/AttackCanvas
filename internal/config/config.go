@@ -50,17 +50,25 @@ type Config struct {
 	// Intercepting proxy (Burp / ZAP) for "send to proxy", e.g. http://127.0.0.1:8080.
 	ProxyURL string `json:"proxy_url"`
 
+	// Optional AI summary. Off by default; each summary is confirmed separately.
+	AIProvider string `json:"ai_provider"` // "" = off | claude | local (Ollama)
+	AIKey      string `json:"ai_key"`      // Claude API key; empty = the environment's credentials
+	AIModel    string `json:"ai_model"`    // empty = the default Claude model
+	AILocalURL string `json:"ai_local_url"`
+
 	// External-tool integrations (run only when the binary is on PATH).
 	// Notifications + continuous monitoring.
 	TelegramToken  string `json:"telegram_token"`
 	TelegramChatID string `json:"telegram_chat_id"`
 	WebhookURL     string `json:"webhook_url"`
 
-	BuiltinChecks bool `json:"builtin_checks"` // in-process template checks (no external tool)
-	Screenshots   bool `json:"screenshots"`    // capture screenshots of live web hosts (Firefox/Chromium)
-	FaviconHash   bool `json:"favicon_hash"`   // compute shodan-style mmh3 favicon hash
-	Nuclei        bool `json:"nuclei"`         // ALSO run external ProjectDiscovery nuclei, if installed
-	BucketChecks  bool `json:"bucket_checks"`  // look for the target's S3/GCS/Azure buckets (active, needs consent)
+	BuiltinChecks bool   `json:"builtin_checks"` // in-process template checks (no external tool)
+	Screenshots   bool   `json:"screenshots"`    // capture screenshots of live web hosts (Firefox/Chromium)
+	FaviconHash   bool   `json:"favicon_hash"`   // compute shodan-style mmh3 favicon hash
+	Language      string `json:"language"`       // language of notifications: "ru" or "en"; the web page sets it
+	JARM          bool   `json:"jarm"`           // JARM fingerprint of TLS servers (10 handshakes per endpoint)
+	Nuclei        bool   `json:"nuclei"`         // ALSO run external ProjectDiscovery nuclei, if installed
+	BucketChecks  bool   `json:"bucket_checks"`  // look for the target's S3/GCS/Azure buckets (active, needs consent)
 }
 
 // Default returns a config with safe defaults for first run.
@@ -85,6 +93,7 @@ func Default() Config {
 		BuiltinChecks: true,
 		Screenshots:   true,
 		FaviconHash:   true,
+		JARM:          true,
 		BucketChecks:  true,
 	}
 }
@@ -103,6 +112,7 @@ func (c *Config) Normalize() {
 		&c.SecurityTrailsKey, &c.VirusTotalKey, &c.NVDKey, &c.NmapArgs, &c.HTTPUserAgent,
 		&c.FuzzWordlist, &c.StatusCodes, &c.ShodanKey, &c.CensysID, &c.CensysSecret,
 		&c.HIBPKey, &c.GitHubToken, &c.URLScanKey, &c.OTXKey, &c.TelegramToken, &c.TelegramChatID, &c.WebhookURL, &c.ProxyURL,
+		&c.AIProvider, &c.AIKey, &c.AIModel, &c.AILocalURL,
 	} {
 		trim(p)
 	}
@@ -194,6 +204,9 @@ func Load() (Config, error) {
 		}
 		if _, ok := raw["subdomain_permutations"]; !ok {
 			cfg.SubdomainPermutations = d.SubdomainPermutations
+		}
+		if _, ok := raw["jarm"]; !ok {
+			cfg.JARM = d.JARM
 		}
 		if _, ok := raw["bucket_checks"]; !ok {
 			cfg.BucketChecks = d.BucketChecks

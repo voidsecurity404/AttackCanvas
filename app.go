@@ -9,6 +9,7 @@ import (
 	"osint-forge/internal/config"
 	"osint-forge/internal/core"
 	"osint-forge/internal/cve"
+	"osint-forge/internal/demo"
 	"osint-forge/internal/graph"
 	"osint-forge/internal/history"
 	"osint-forge/internal/project"
@@ -60,6 +61,7 @@ type App struct {
 	curProject string        // project of the running scan ("" = none)
 	scope      core.Scope    // scope of the current/last scan (for proxy replay)
 	scopeSet   bool
+	scannedAt  time.Time // when the graph on screen was scanned (zero = unknown)
 
 	// buildSources is a test hook (nil = the real source set).
 	buildSources func(config.Config, bool, *cve.Store) []core.Source
@@ -80,6 +82,7 @@ func NewApp() *App {
 	if label, d, ok := history.Latest(); ok {
 		a.g = graph.FromDelta(d)
 		a.target = label
+		a.scannedAt = scanTime(d)
 	}
 	if p, err := cve.DefaultPath(); err == nil {
 		if store, err := cve.Open(p); err == nil {
@@ -154,6 +157,7 @@ type ScanRequest struct {
 	Consent    bool     `json:"consent"`              // caller asserts authorization for active probing
 	ExtraScope []string `json:"extraScope,omitempty"` // added to the configured scope (project scope)
 	Project    string   `json:"project,omitempty"`    // project id that queued it, if any
+	Profile    string   `json:"profile,omitempty"`    // quick | standard | full ("" = standard)
 	Monitor    bool     `json:"-"`                    // true when queued by the scheduler
 }
 
@@ -174,6 +178,9 @@ func labelOf(t core.Target) string {
 
 func (a *App) startScan(req ScanRequest) error {
 	t := core.ParseTarget(req.Target)
+	if labelOf(t) == demo.Target {
+		return errDemo
+	}
 	if !t.Valid {
 		return errors.New("неверная цель: укажите корректный IP-адрес или домен (например, 1.1.1.1 или example.com)")
 	}
@@ -183,13 +190,18 @@ func (a *App) startScan(req ScanRequest) error {
 		a.mu.Unlock()
 		return errors.New("сканирование уже выполняется")
 	}
+	cfg, err := a.cfg.WithProfile(req.Profile)
+	if err != nil {
+		a.mu.Unlock()
+		return err
+	}
 	// Fresh graph per scan.
 	a.g = graph.New()
 	ctx, cancel := context.WithCancel(a.ctx)
 	// Enforce an overall scan budget so a scan can never run unbounded.
-	if a.cfg.ScanTimeoutMin > 0 {
+	if cfg.ScanTimeoutMin > 0 {
 		var cancelTimeout context.CancelFunc
-		ctx, cancelTimeout = context.WithTimeout(ctx, time.Duration(a.cfg.ScanTimeoutMin)*time.Minute)
+		ctx, cancelTimeout = context.WithTimeout(ctx, time.Duration(cfg.ScanTimeoutMin)*time.Minute)
 		parent := cancel
 		cancel = func() { cancelTimeout(); parent() }
 	}
@@ -199,7 +211,8 @@ func (a *App) startScan(req ScanRequest) error {
 	a.target = label // normalised: notes, exports and history all key on it
 	a.curProject = req.Project
 	a.timings = nil
-	cfg := a.cfg
+	started := time.Now()
+	a.scannedAt = started
 	g := a.g
 	a.mu.Unlock()
 
@@ -225,6 +238,7 @@ func (a *App) startScan(req ScanRequest) error {
 		defer cancel()
 		pipe.Run(ctx, t)
 		res := ScanResult{Request: req, Snapshot: g.Snapshot(), Complete: ctx.Err() == nil}
+		res.Snapshot.ScannedAt = started.UnixMilli()
 		// Diff first, then persist (Save may replace an identical last scan).
 		res.Diff, _ = history.DiffAgainstPrevious(label, res.Snapshot)
 		// A partial monitor run is not kept at all. A stopped manual scan is
@@ -301,6 +315,15 @@ func (a *App) SaveConfig(cfg config.Config) error {
 	return config.Save(cfg)
 }
 
+// scanTime is when a stored scan was made; zero for scans saved before the
+// time was recorded.
+func scanTime(d graph.Delta) time.Time {
+	if d.ScannedAt <= 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(d.ScannedAt)
+}
+
 // Status reports whether a scan is running and for which target, so a freshly
 // opened browser tab can re-sync with an in-progress scan.
 func (a *App) Status() (bool, string) {
@@ -315,6 +338,9 @@ func (a *App) NmapInstalled() bool { return scan.NmapAvailable() }
 // FetchPage fetches a URL on demand so the detail panel can show its status,
 // headers and raw HTML ("view HTML").
 func (a *App) FetchPage(url string) (scan.Page, error) {
+	if a.isDemo() {
+		return scan.Page{}, errDemo
+	}
 	a.mu.Lock()
 	ua := a.cfg.HTTPUserAgent
 	a.mu.Unlock()

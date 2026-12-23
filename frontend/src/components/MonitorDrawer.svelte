@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { tr } from "../lib/lang";
   import { app, errMsg } from "../lib/state.svelte";
   import { MonitorList, MonitorAdd, MonitorRemove, NotifyTest, type Watch, type AlertFilter } from "../lib/api";
   import { when } from "../lib/actions";
@@ -6,34 +8,34 @@
   // Alert filter presets — mirror PresetFilter in monitor_filter.go.
   const PRESETS: Record<string, { label: string; filter: AlertFilter }> = {
     important: {
-      label: "Важные изменения (рекомендуется)",
+      label: tr("Важные изменения (рекомендуется)"),
       filter: { preset: "important", types: ["domain", "subdomain", "ip", "port", "service", "certificate", "cve", "finding", "bucket"] },
     },
-    critical: { label: "Только опасное (high/critical, новые порты)", filter: { preset: "critical", types: ["port", "cve", "finding", "bucket"], minSeverity: "high", ignoreRemoved: true } },
-    all: { label: "Все изменения", filter: { preset: "all" } },
-    custom: { label: "Выбрать вручную…", filter: { preset: "custom" } },
+    critical: { label: tr("Только опасное (high/critical, новые порты)"), filter: { preset: "critical", types: ["port", "cve", "finding", "bucket"], minSeverity: "high", ignoreRemoved: true } },
+    all: { label: tr("Все изменения"), filter: { preset: "all" } },
+    custom: { label: tr("Выбрать вручную…"), filter: { preset: "custom" } },
   };
   // Node types the user can pick, grouped under readable names.
   const TYPES: { label: string; types: string[] }[] = [
-    { label: "Поддомены", types: ["domain", "subdomain"] },
-    { label: "IP-адреса", types: ["ip"] },
-    { label: "Открытые порты", types: ["port"] },
-    { label: "Сервисы", types: ["service"] },
-    { label: "Находки", types: ["finding"] },
+    { label: tr("Поддомены"), types: ["domain", "subdomain"] },
+    { label: tr("IP-адреса"), types: ["ip"] },
+    { label: tr("Открытые порты"), types: ["port"] },
+    { label: tr("Сервисы"), types: ["service"] },
+    { label: tr("Находки"), types: ["finding"] },
     { label: "CVE", types: ["cve"] },
-    { label: "Сертификаты", types: ["certificate"] },
-    { label: "URL / эндпоинты", types: ["url"] },
-    { label: "Параметры", types: ["param"] },
-    { label: "Технологии", types: ["technology"] },
-    { label: "Email-адреса", types: ["email"] },
+    { label: tr("Сертификаты"), types: ["certificate"] },
+    { label: tr("URL / эндпоинты"), types: ["url"] },
+    { label: tr("Параметры"), types: ["param"] },
+    { label: tr("Технологии"), types: ["technology"] },
+    { label: tr("Email-адреса"), types: ["email"] },
     { label: "ASN / WHOIS", types: ["asn", "whois_org"] },
   ];
   const SEVERITIES = [
-    ["", "любая"],
-    ["low", "low и выше"],
-    ["medium", "medium и выше"],
-    ["high", "high и выше"],
-    ["critical", "только critical"],
+    ["", tr("любая")],
+    ["low", tr("low и выше")],
+    ["medium", tr("medium и выше")],
+    ["high", tr("high и выше")],
+    ["critical", tr("только critical")],
   ];
 
   let watches = $state<Watch[]>([]);
@@ -42,7 +44,7 @@
   let consent = $state(false);
   let preset = $state("important");
   // custom filter state
-  let picked = $state<string[]>(["Поддомены", "IP-адреса", "Открытые порты", "Находки", "CVE"]);
+  let picked = $state<string[]>([tr("Поддомены"), tr("IP-адреса"), tr("Открытые порты"), tr("Находки"), "CVE"]);
   let minSeverity = $state("");
   let ignoreRemoved = $state(false);
 
@@ -54,12 +56,12 @@
 
   /** One-line description of a watch's filter. */
   function describe(f?: AlertFilter): string {
-    if (!f || (!f.types?.length && !f.minSeverity && !f.ignoreRemoved)) return "все изменения";
-    if (f.preset && f.preset !== "custom" && PRESETS[f.preset]) return PRESETS[f.preset].label.replace(" (рекомендуется)", "").toLowerCase();
+    if (!f || (!f.types?.length && !f.minSeverity && !f.ignoreRemoved)) return tr("все изменения");
+    if (f.preset && f.preset !== "custom" && PRESETS[f.preset]) return PRESETS[f.preset].label.replace(tr(" (рекомендуется)"), "").toLowerCase();
     const names = TYPES.filter((g) => g.types.some((t) => f.types?.includes(t))).map((g) => g.label.toLowerCase());
-    let s = names.length ? names.join(", ") : "все типы";
+    let s = names.length ? names.join(", ") : tr("все типы");
     if (f.minSeverity) s += ` · ${f.minSeverity}+`;
-    if (f.ignoreRemoved) s += " · только новые";
+    if (f.ignoreRemoved) s += tr(" · только новые");
     return s;
   }
 
@@ -73,19 +75,19 @@
   async function add() {
     const t = (target || app.graphTarget || app.target).trim();
     if (!t) {
-      app.flash("Введите цель");
+      app.flash(tr("Введите цель"));
       return;
     }
     const f = currentFilter();
     if (preset === "custom" && !f.types?.length) {
-      app.flash("Отметьте хотя бы один тип");
+      app.flash(tr("Отметьте хотя бы один тип"));
       return;
     }
     try {
       await MonitorAdd(t, interval, consent, f);
       target = "";
       load();
-      app.flash("✅ Наблюдение сохранено: " + t);
+      app.flash(tr("✅ Наблюдение сохранено: ") + t);
     } catch (e) {
       app.flash("❌ " + errMsg(e));
     }
@@ -116,7 +118,7 @@
   async function testNotify() {
     try {
       await NotifyTest();
-      app.flash("✅ Тестовое сообщение отправлено");
+      app.flash(tr("✅ Тестовое сообщение отправлено"));
     } catch (e) {
       app.flash("❌ " + errMsg(e));
     }
@@ -130,23 +132,23 @@
 
 <aside class="drawer">
   <div class="drawer-head">
-    <h2>🔔 Мониторинг</h2>
-    <button class="ghost sm" onclick={() => (app.drawer = null)} aria-label="Закрыть">✕</button>
+    <h2>{tr("Мониторинг")}</h2>
+    <button class="ghost sm" onclick={() => (app.drawer = null)} aria-label={tr("Закрыть")}><Icon name="close" /></button>
   </div>
-  <p class="muted sm">Цель автоматически пересканируется с заданным интервалом; если появятся изменения, подходящие под фильтр, придёт уведомление в Telegram или на вебхук.</p>
+  <p class="muted sm">{tr("Цель автоматически пересканируется с заданным интервалом; если появятся изменения, подходящие под фильтр, придёт уведомление в Telegram или на вебхук.")}</p>
 
   <div class="mon-add">
-    <input type="text" placeholder="Цель (пусто = текущая)" bind:value={target} />
-    <label class="mon-int">Каждые
+    <input type="text" placeholder={tr("Цель (пусто = текущая)")} bind:value={target} />
+    <label class="mon-int">{tr("Каждые")}
       <select bind:value={interval}>
-        <option value={5}>5 минут</option>
-        <option value={60}>1 час</option>
-        <option value={360}>6 часов</option>
-        <option value={720}>12 часов</option>
-        <option value={1440}>1 день</option>
+        <option value={5}>{tr("5 минут")}</option>
+        <option value={60}>{tr("1 час")}</option>
+        <option value={360}>{tr("6 часов")}</option>
+        <option value={720}>{tr("12 часов")}</option>
+        <option value={1440}>{tr("1 день")}</option>
       </select>
     </label>
-    <label class="mon-int">Уведомлять
+    <label class="mon-int">{tr("Уведомлять")}
       <select bind:value={preset} class="mon-preset">
         {#each Object.entries(PRESETS) as [k, p]}<option value={k}>{p.label}</option>{/each}
       </select>
@@ -158,23 +160,23 @@
             <label class="row sm"><input type="checkbox" bind:group={picked} value={g.label} /> {g.label}</label>
           {/each}
         </div>
-        <label class="mon-int">Серьёзность находок/CVE
+        <label class="mon-int">{tr("Серьёзность находок/CVE")}
           <select bind:value={minSeverity}>
             {#each SEVERITIES as [v, l]}<option value={v}>{l}</option>{/each}
           </select>
         </label>
-        <label class="row sm"><input type="checkbox" bind:checked={ignoreRemoved} /> Только новые (не сообщать об исчезнувших)</label>
+        <label class="row sm"><input type="checkbox" bind:checked={ignoreRemoved} /> {tr("Только новые (не сообщать об исчезнувших)")}</label>
       </div>
     {/if}
-    <label class="row sm"><input type="checkbox" bind:checked={consent} /> Активное сканирование (есть разрешение)</label>
+    <label class="row sm"><input type="checkbox" bind:checked={consent} /> {tr("Активное сканирование (есть разрешение)")}</label>
     <div class="mon-actions">
-      <button class="primary sm" onclick={add}>💾 Сохранить</button>
-      <button class="ghost sm" onclick={testNotify}>✈ Тестовое сообщение</button>
+      <button class="primary sm" onclick={add}>{tr("Сохранить")}</button>
+      <button class="ghost sm" onclick={testNotify}>{tr("Тестовое сообщение")}</button>
     </div>
   </div>
 
   {#if watches.length === 0}
-    <p class="muted center sm">Пока нет целей под наблюдением.</p>
+    <p class="muted center sm">{tr("Пока нет целей под наблюдением.")}</p>
   {/if}
   <ul class="mon-list">
     {#each watches as w (w.target)}
@@ -182,13 +184,13 @@
         <div class="mon-line">
           <span class="name">{w.target}</span>
           <span>
-            <button class="ghost sm" onclick={() => edit(w)} title="Изменить">✏️</button>
-            <button class="ghost sm danger-text" onclick={() => remove(w.target)} title="Удалить">🗑</button>
+            <button class="ghost sm" onclick={() => edit(w)} title={tr("Изменить")} aria-label={tr("Изменить")}><Icon name="edit" /></button>
+            <button class="ghost sm danger-text" onclick={() => remove(w.target)} title={tr("Удалить")} aria-label={tr("Удалить")}><Icon name="trash" /></button>
           </span>
         </div>
-        <div class="meta">Каждые {w.intervalMin} мин · следующее {when(w.nextRun)}{w.consent ? " · активное" : ""}</div>
-        <div class="meta mon-filter-sum">🔎 {describe(w.filter)}</div>
-        {#if w.lastChange}<div class="mon-change">🔁 {w.lastChange}</div>{/if}
+        <div class="meta">{tr("Каждые")} {w.intervalMin} {tr("мин · следующее")} {when(w.nextRun)}{w.consent ? tr(" · активное") : ""}</div>
+        <div class="meta mon-filter-sum">{describe(w.filter)}</div>
+        {#if w.lastChange}<div class="mon-change">{w.lastChange}</div>{/if}
       </li>
     {/each}
   </ul>

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"osint-forge/internal/config"
+	"osint-forge/internal/i18n"
 )
 
 // version is set at build time: -ldflags "-X main.version=v1.2.3".
@@ -28,15 +29,26 @@ var version = "dev"
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// tr translates terminal messages (OSINT_FORGE_LANG or the system locale).
+var tr = i18n.For(i18n.FromEnv())
+
 func main() {
-	addr := flag.String("addr", "127.0.0.1:8081", "адрес для прослушивания (0.0.0.0:8081 откроет доступ из сети — авторизации нет!)")
-	open := flag.Bool("open", false, "открыть интерфейс в браузере при запуске")
-	token := flag.String("token", os.Getenv("OSINT_FORGE_TOKEN"), "токен доступа (env OSINT_FORGE_TOKEN); при прослушивании не на loopback создаётся автоматически")
-	allowHost := flag.String("allow-host", "", "доп. допустимые имена в заголовке Host через запятую (например, recon.lan)")
-	showVersion := flag.Bool("version", false, "показать версию и выйти")
+	addr := flag.String("addr", "127.0.0.1:8081", tr("адрес для прослушивания (0.0.0.0:8081 откроет доступ из сети — авторизации нет!)"))
+	open := flag.Bool("open", false, tr("открыть интерфейс в браузере при запуске"))
+	token := flag.String("token", os.Getenv("OSINT_FORGE_TOKEN"), tr("токен доступа (env OSINT_FORGE_TOKEN); при прослушивании не на loopback создаётся автоматически"))
+	allowHost := flag.String("allow-host", "", tr("доп. допустимые имена в заголовке Host через запятую (например, recon.lan)"))
+	showVersion := flag.Bool("version", false, tr("показать версию и выйти"))
+	demoDir := flag.String("export-demo", "", tr("записать статический сайт с демонстрационными данными в эту папку и выйти"))
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("osint-forge", version)
+		return
+	}
+
+	if *demoDir != "" {
+		if err := exportDemo(*demoDir); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 
@@ -61,7 +73,7 @@ func main() {
 	app.monitor = NewMonitor(app)
 	if dir, err := config.Dir(); err == nil {
 		if err := app.monitor.Persist(filepath.Join(dir, "monitor.json")); err != nil {
-			log.Printf("не удалось загрузить наблюдения мониторинга: %v", err)
+			log.Printf(tr("не удалось загрузить наблюдения мониторинга: %v"), err)
 		}
 	}
 	app.OnScanDone(app.monitor.onScanDone)
@@ -85,9 +97,9 @@ func main() {
 	url := "http://" + displayAddr(*addr)
 	if opts.Token != "" {
 		url += "/?token=" + opts.Token
-		fmt.Println("🔐 Доступ защищён токеном — откройте ссылку ниже (токен запомнится в cookie).")
+		fmt.Println(tr("🔐 Доступ защищён токеном — откройте ссылку ниже (токен запомнится в cookie)."))
 	}
-	fmt.Printf("🚀 Веб-интерфейс osint-forge: %s\n", url)
+	fmt.Printf(tr("🚀 Веб-интерфейс osint-forge: %s\n"), url)
 	if *open {
 		openBrowser(url)
 	}
@@ -101,7 +113,7 @@ func main() {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
-	fmt.Println("\n⏹  остановка…")
+	fmt.Println(tr("\n⏹  остановка…"))
 	app.CancelScan()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

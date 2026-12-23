@@ -13,6 +13,7 @@ import (
 
 	"osint-forge/internal/core"
 	"osint-forge/internal/history"
+	"osint-forge/internal/i18n"
 	"osint-forge/internal/notify"
 )
 
@@ -273,30 +274,31 @@ func (m *Monitor) onScanDone(res ScanResult) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if err := notify.Send(ctx, nc, formatAlert(label, diff)); err != nil {
+	if err := notify.Send(ctx, nc, formatAlert(label, diff, cfg.Language)); err != nil {
 		log.Printf("monitor: %v", err)
 		m.setLastChange(label, "уведомление не отправлено: "+err.Error())
 	}
 }
 
-func formatAlert(target string, d history.Diff) string {
+func formatAlert(target string, d history.Diff, lang string) string {
+	tr := i18n.For(lang)
 	var b strings.Builder
-	fmt.Fprintf(&b, "🕸️ osint-forge — изменения на %s\n", target)
-	fmt.Fprintf(&b, "+%d новых, −%d исчезло\n", len(d.Added), len(d.Removed))
+	fmt.Fprintf(&b, tr("🕸️ osint-forge — изменения на %s\n"), target)
+	fmt.Fprintf(&b, tr("+%d новых, −%d исчезло\n"), len(d.Added), len(d.Removed))
 	n := 0
 	for _, node := range d.Added {
 		if n >= 15 {
 			b.WriteString("…\n")
 			break
 		}
-		fmt.Fprintf(&b, "➕ %s: %s\n", node.Type, node.Label)
+		fmt.Fprintf(&b, "➕ %s: %s\n", node.Type, i18n.Text(lang, node.Label))
 		n++
 	}
 	for _, node := range d.Removed {
 		if n >= 25 {
 			break
 		}
-		fmt.Fprintf(&b, "➖ %s: %s\n", node.Type, node.Label)
+		fmt.Fprintf(&b, "➖ %s: %s\n", node.Type, i18n.Text(lang, node.Label))
 		n++
 	}
 	return b.String()

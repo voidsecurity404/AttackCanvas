@@ -1,22 +1,26 @@
 <script lang="ts">
+  import { tr } from "./lib/lang";
   import { onMount } from "svelte";
   import { GraphView } from "./lib/graph";
   import {
-    StartScan,
-    CancelScan,
     NmapInstalled,
-    Export,
-    type ExportFormat,
-    ProxyReplay,
     Snapshot,
     Status,
     Timings,
     EventsOn,
     OnReconnect,
+    OverviewGet,
   } from "./lib/api";
   import type { core, graph } from "./lib/models";
-  import { app, errMsg } from "./lib/state.svelte";
-  import { compareScans, exitDiff } from "./lib/actions";
+  import { app } from "./lib/state.svelte";
+  import { exitDiff, openDemo } from "./lib/actions";
+  import { isTyping } from "./lib/commands";
+  import Sidebar from "./components/Sidebar.svelte";
+  import Topbar from "./components/Topbar.svelte";
+  import Overview from "./components/Overview.svelte";
+  import FindingsView from "./components/FindingsView.svelte";
+  import CommandPalette from "./components/CommandPalette.svelte";
+  import Icon from "./components/Icon.svelte";
   import DetailPanel from "./components/DetailPanel.svelte";
   import SettingsModal from "./components/SettingsModal.svelte";
   import Footer from "./components/Footer.svelte";
@@ -30,9 +34,6 @@
   import Gallery from "./components/Gallery.svelte";
 
   let graphEl: HTMLDivElement;
-  let targetEl: HTMLInputElement;
-  let showSettings = $state(false);
-  let showExport = $state(false);
   let graphSearch = $state("");
   function runGraphSearch() {
     app.view?.search(graphSearch.trim());
@@ -59,7 +60,6 @@
     view.onTap = () => (app.statusFilter = null); // any graph click replaces the status highlight
     view.selectOnSingleTap = () => !!app.selected;
     NmapInstalled().then((v) => (app.nmapOk = v)).catch(() => {});
-    targetEl?.focus();
 
     // Coalesce bursts of deltas into one apply per animation frame. A setTimeout
     // runs alongside the rAF as a fallback for hidden tabs (rAF paused).
@@ -114,13 +114,15 @@
       app.statusFilter = null;
       if (!app.running) app.target = s.target; // not started from this tab's input
       app.graphTarget = s.target;
+      app.demo = false;
+      app.openFindings = 0;
       app.running = true;
       app.cancelling = false;
       view.reset();
       app.refreshCounts();
       app.loadNotes(s.target);
-      if (s.monitor) app.flash("🔔 Запущено сканирование мониторинга: " + s.target);
-      else if (s.project) app.flash("📁 " + s.project + ": сканирование " + s.target);
+      if (s.monitor) app.flash(tr("Запущено сканирование мониторинга: ") + s.target);
+      else if (s.project) app.flash("ℹ️ " + s.project + tr(": сканирование ") + s.target);
     });
     // The server graph was replaced (a stored scan was opened somewhere).
     const offReset = EventsOn("graph:reset", () => {
@@ -136,10 +138,12 @@
     const resync = async () => {
       const gen = scanGen;
       try {
-        const [snap, st, tm] = await Promise.all([Snapshot(), Status(), Timings()]);
+        const [snap, st, tm, ov] = await Promise.all([Snapshot(), Status(), Timings(), OverviewGet()]);
         if (gen !== scanGen || app.diff) return; // stale, or a diff is on screen
-        if (st.target && !app.target) app.target = st.target;
+        if (st.target && !app.target && !ov.demo) app.target = st.target;
         app.graphTarget = st.target ?? "";
+        app.demo = ov.demo;
+        app.openFindings = ov.open;
         app.running = st.running;
         if (!st.running) app.cancelling = false;
         app.timings = tm ?? [];
@@ -168,187 +172,82 @@
     };
   });
 
-  // The graph on screen is only cleared once the server ACCEPTED the scan: its
-  // scan:start event does the reset (it always precedes the scan's deltas).
-  // Resetting here first wiped the open graph when the target was rejected
-  // ("foo", "!!!") — while the server still held it for exports and notes.
-  async function start() {
-    app.error = "";
-    const target = app.target.trim();
-    if (!target) {
-      app.error = "Введите IP-адрес или домен.";
+  const VIEWS = ["overview", "findings", "graph", "table", "gallery"] as const;
+
+  function onKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      app.palette = !app.palette;
       return;
     }
-    if (app.running) return;
-    app.running = true; // blocks a second click while the request is in flight
-    app.cancelling = false;
-    try {
-      await StartScan(target, app.consent);
-    } catch (e) {
-      app.error = errMsg(e);
-      // Another tab or the monitor may have started a scan meanwhile.
-      app.running = await Status().then((s) => s.running).catch(() => false);
+    if (e.defaultPrevented || app.palette || app.settings || document.querySelector(".modal-bg")) return;
+    if (e.key === "Escape") {
+      if (app.selected) app.selected = null;
+      else if (app.drawer) app.drawer = null;
+      else app.view?.clear();
+      return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+    if (e.key === "/") {
+      e.preventDefault();
+      const box = document.querySelector<HTMLInputElement>("[data-search]");
+      if (box) box.focus();
+      else app.palette = true;
+    } else if (e.key >= "1" && e.key <= "5") app.mode = VIEWS[Number(e.key) - 1];
   }
 
-  // Cancelling is asynchronous: sources stop at their next check. The UI stays
-  // in "stopping" until the server's final progress event (or, as a fallback,
-  // /api/status) says the scan is over — flipping to idle immediately let the
-  // user start a new scan that the server rejected as "already running".
-  async function cancel() {
-    if (app.cancelling) return;
-    app.cancelling = true;
-    try {
-      await CancelScan();
-    } catch (e) {
-      app.flash("❌ " + errMsg(e));
-    }
-    const until = Date.now() + 30_000;
-    while (app.cancelling && Date.now() < until) {
-      await new Promise((r) => setTimeout(r, 1000));
-      try {
-        if (!(await Status()).running) {
-          app.running = false;
-          app.cancelling = false;
-        }
-      } catch {}
-    }
-    app.cancelling = false;
-  }
-
-  async function doExport(format: ExportFormat) {
-    showExport = false;
-    try {
-      const res = await Export(format, app.graphTarget || app.target.trim());
-      if (res) app.flash("✅ " + res);
-    } catch (e) {
-      app.flash("❌ " + errMsg(e));
-    }
-  }
-
-  const EXPORTS: [ExportFormat, string][] = [
-    ["pdf", "PDF (отчёт для заказчика)"],
-    ["html", "HTML"],
-    ["md", "Markdown"],
-    ["csv", "CSV"],
-    ["sarif", "SARIF"],
-    ["json", "JSON"],
-    ["obsidian", "Хранилище Obsidian (.zip)"],
-    ["urls", "Список URL (.txt) — Burp, ffuf, nuclei"],
-  ];
-
-  async function sendToProxy() {
-    showExport = false;
-    app.flash("📤 Отправка URL через прокси…");
-    try {
-      const r = await ProxyReplay();
-      app.flash(`✅ В прокси отправлено URL: ${r.sent}${r.failed ? `, ошибок: ${r.failed}` : ""} — смотрите Site map в Burp/ZAP`);
-    } catch (e) {
-      app.flash("❌ " + errMsg(e));
-    }
-  }
+  const toastKind = $derived(app.toast.startsWith("✅") ? "ok" : app.toast.startsWith("❌") ? "error" : "info");
 </script>
 
-<svelte:window onclick={() => (showExport = false)} />
+<svelte:window onkeydown={onKey} />
 
 <div class="app">
-  <header>
-    <div class="brand">🕸️ <span>osint-forge</span></div>
-    <div class="controls">
-      <input
-        type="text"
-        bind:this={targetEl}
-        bind:value={app.target}
-        placeholder="Введите IP или домен — например, 1.1.1.1 или example.com"
-        onkeydown={(e) => e.key === "Enter" && !app.running && start()}
-        disabled={app.running}
-      />
-      <label class="consent" title="Сканируйте только свои цели или цели, на которые есть разрешение">
-        <input type="checkbox" bind:checked={app.consent} disabled={app.running} />
-        Активное сканирование — есть разрешение
-      </label>
-      {#if app.running}
-        <button class="danger" onclick={cancel} disabled={app.cancelling}>{app.cancelling ? "Остановка…" : "Остановить"}</button>
-      {:else}
-        <button class="primary" onclick={start}>Сканировать</button>
-      {/if}
-      <div class="viewswitch">
-        <button class:on={app.mode === "graph"} onclick={() => (app.mode = "graph")} title="Граф">🕸️</button>
-        <button class:on={app.mode === "table"} onclick={() => (app.mode = "table")} title="Таблица">▦</button>
-        <button class:on={app.mode === "gallery"} onclick={() => (app.mode = "gallery")} title="Скриншоты">🖼️</button>
-      </div>
-      <div class="dropdown">
-        <button
-          class="ghost"
-          disabled={app.running}
-          title="Экспорт отчёта"
-          onclick={(e) => {
-            e.stopPropagation();
-            showExport = !showExport;
-          }}>⬇ Экспорт ▾</button>
-        {#if showExport}
-          <div class="menu" role="menu" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
-            {#each EXPORTS as [f, label]}
-              <button onclick={() => doExport(f)}>{label}</button>
-            {/each}
-            <button onclick={sendToProxy} title="Повторить запросы ко всем URL, к которым обращалось сканирование, через прокси из настроек">📤 Отправить в Burp / ZAP</button>
-          </div>
-        {/if}
-      </div>
-      <button class="ghost" onclick={() => compareScans(app.graphTarget || app.target.trim())} disabled={app.running || !(app.graphTarget || app.target.trim())} title="Сравнить два последних сканирования на графе">🔁 Сравнить</button>
-      <div class="icon-group">
-        <button class="ghost" class:on={app.drawer === "history"} onclick={() => app.toggleDrawer("history")} title="История сканирований">🕓</button>
-        <button class="ghost" class:on={app.drawer === "risk"} onclick={() => app.toggleDrawer("risk")} title="Приоритеты: самые рискованные хосты">🎯</button>
-        <button class="ghost" class:on={app.drawer === "projects"} onclick={() => app.toggleDrawer("projects")} title="Проекты и scope">📁</button>
-        <button class="ghost" class:on={app.drawer === "monitor"} onclick={() => app.toggleDrawer("monitor")} title="Мониторинг">🔔</button>
-        <button class="ghost" class:on={app.drawer === "sources"} onclick={() => app.toggleDrawer("sources")} title="Источники / время">⏱️</button>
-        <button class="ghost" onclick={() => (showSettings = true)} title="Настройки">⚙</button>
-      </div>
-    </div>
-  </header>
+  <Sidebar />
+  <div class="main">
+  <Topbar />
 
-  {#if app.toast}<div class="toast">{app.toast}</div>{/if}
-  {#if app.error}<div class="error">{app.error}</div>{/if}
+  {#if app.toast}<div class="toast {toastKind}" role="status"><Icon name={toastKind} size={18} /> {app.toast.replace(/^(✅|❌|ℹ️?)\s*/, "")}</div>{/if}
+  {#if app.error}<div class="error" role="alert"><Icon name="error" /> {app.error}</div>{/if}
+  {#if app.demo}
+    <div class="demo-bar"><Icon name="demo" /> {tr("Демонстрационные данные: компания вымышленная, запросы в сеть отключены.")}</div>
+  {/if}
 
   <div class="body">
     <div class="graph" bind:this={graphEl} class:hidden={app.mode !== "graph"}></div>
 
     {#if app.mode === "graph" && app.liveCounts.nodes === 0 && !app.running}
       <div class="graph-empty">
-        <div class="big">🕸️</div>
-        <p>Введите домен или IP-адрес вверху и нажмите <b>«Сканировать»</b>.</p>
-        <p class="muted sm">Без галочки «Активное сканирование» работают только пассивные (OSINT) источники: никаких HTTP-запросов и сканирования портов цели — только открытые базы и DNS.</p>
-        <p class="muted sm">На графе: клик по узлу — подсветить связи, <b>двойной клик</b> — подробности; колесо — масштаб.</p>
+        <Icon name="graph" size={40} />
+        <p>{tr("Введите домен или IP-адрес вверху и нажмите")} <b>{tr("«Сканировать»")}</b>.</p>
+        <p class="muted sm">{tr("На графе: клик по узлу — подсветить связи,")} <b>{tr("двойной клик")}</b> {tr("— подробности; колесо — масштаб.")}</p>
+        <button class="primary" onclick={openDemo}><Icon name="demo" /> {tr("Посмотреть пример")}</button>
       </div>
     {/if}
     {#if app.mode === "graph"}
       <div class="graph-search">
-        <input
-          type="search"
-          placeholder="🔍 Поиск по графу…"
-          bind:value={graphSearch}
-          oninput={runGraphSearch}
-        />
+        <input type="search" data-search placeholder={tr("Поиск по графу…")} aria-label={tr("Поиск по графу…")} bind:value={graphSearch} oninput={runGraphSearch} />
       </div>
     {/if}
+    {#if app.mode === "overview"}<Overview />{/if}
+    {#if app.mode === "findings"}<FindingsView />{/if}
     {#if app.mode === "table"}<TableView />{/if}
     {#if app.mode === "gallery"}<Gallery />{/if}
 
     {#if app.diff}
       <div class="diff-banner" class:with-drawer={!!app.drawer}>
-        <span>🔁 <strong>{app.diff.target}</strong> — отличия от предыдущего сканирования:</span>
-        <span class="plus">+{app.diff.added} новых</span>
-        <span class="minus">−{app.diff.removed} исчезло</span>
-        <button class="ghost sm" onclick={exitDiff}>✕ Выйти из сравнения</button>
+        <span><Icon name="compare" /> <strong>{app.diff.target}</strong> {tr("— отличия от предыдущего сканирования:")}</span>
+        <span class="plus">+{app.diff.added} {tr("новых")}</span>
+        <span class="minus">−{app.diff.removed} {tr("исчезло")}</span>
+        <button class="ghost sm" onclick={exitDiff}>{tr("Выйти из сравнения")}</button>
       </div>
     {/if}
 
     {#if app.mode === "graph"}
-    <div class="zoom-controls">
-      <button title="Увеличить" onclick={() => app.view?.zoomBy(1.25)}>＋</button>
-      <button title="Уменьшить" onclick={() => app.view?.zoomBy(0.8)}>－</button>
-      <button title="Показать всё" onclick={() => app.view?.fit()}>⤢</button>
-      <button title="Разложить заново" onclick={() => app.view?.relayout()}>↻</button>
+    <div class="zoom-controls" class:shifted={!!app.drawer}>
+      <button title={tr("Увеличить")} aria-label={tr("Увеличить")} onclick={() => app.view?.zoomBy(1.25)}><Icon name="plus" /></button>
+      <button title={tr("Уменьшить")} aria-label={tr("Уменьшить")} onclick={() => app.view?.zoomBy(0.8)}><Icon name="minus" /></button>
+      <button title={tr("Показать всё")} aria-label={tr("Показать всё")} onclick={() => app.view?.fit()}><Icon name="fit" /></button>
+      <button title={tr("Разложить заново")} aria-label={tr("Разложить заново")} onclick={() => app.view?.relayout()}><Icon name="refresh" /></button>
     </div>
     {/if}
 
@@ -362,5 +261,7 @@
   </div>
 
   <Footer />
-  <SettingsModal bind:open={showSettings} />
+  </div>
+  <SettingsModal bind:open={app.settings} />
+  {#if app.palette}<CommandPalette />{/if}
 </div>

@@ -157,6 +157,14 @@ func (c *Collector) Node(t graph.NodeType, key, label string, props map[string]a
 			id = existing
 		}
 	}
+	if t == graph.NodeSubdomain && c.foreign(key) {
+		p := make(map[string]any, len(props)+1) // never write into the caller's map
+		for k, v := range props {
+			p[k] = v
+		}
+		p["external"] = true
+		props = p
+	}
 	merged, isNew := c.g.AddNode(&graph.Node{ID: id, Type: t, Label: label, Props: props})
 	if isNew || len(props) > 0 {
 		c.mu.Lock()
@@ -167,6 +175,19 @@ func (c *Collector) Node(t graph.NodeType, key, label string, props map[string]a
 		c.mu.Unlock()
 	}
 	return id
+}
+
+// foreign reports whether host lies outside the domains of a domain target. An
+// IP target has no domain of its own to compare with, so nothing is foreign.
+func (c *Collector) foreign(host string) bool {
+	if c.Target.Domain == "" {
+		return false
+	}
+	s := c.scope
+	if len(s.domains) == 0 { // no scope installed (tests, tools)
+		s = NewScope(c.Target, true, nil)
+	}
+	return !s.OwnName(host)
 }
 
 // Edge links two existing node ids and buffers it if newly created. Host ids of
@@ -266,6 +287,19 @@ func (c *Collector) Finding(severity, key, title, description, targetID string) 
 	} else if root := c.rootID(); root != "" {
 		c.Edge(root, id, "finding")
 	}
+}
+
+// Evidence attaches proof to a finding recorded with the same key: what was
+// requested and what came back. Callers must mask secrets first — evidence is
+// stored in the history and printed in reports.
+func (c *Collector) Evidence(key, text string) {
+	if text = strings.TrimSpace(text); text == "" {
+		return
+	}
+	if _, ok := c.g.Copy(graph.NodeID(graph.NodeFinding, key)); !ok {
+		return // no such finding: never create a nameless one
+	}
+	c.Node(graph.NodeFinding, key, "", map[string]any{"evidence": text})
 }
 
 // GetNode returns a SNAPSHOT COPY of a discovered node for reading its props

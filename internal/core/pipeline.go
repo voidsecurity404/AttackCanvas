@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -132,7 +133,24 @@ func (p *Pipeline) Run(ctx context.Context, t Target) {
 		}
 	}
 	total := len(applicable)
+
+	// Progress moves with every finished source, not only between stages: one
+	// slow source must not make the scan look stuck. The lock also keeps the
+	// updates in order, so the bar never jumps back.
+	var progMu sync.Mutex
 	done := 0
+	var active []string
+	step := func(phase string, change func()) {
+		progMu.Lock()
+		defer progMu.Unlock()
+		change()
+		nodes, edges := p.g.Counts()
+		pr := Progress{Phase: phase, Done: done, Total: total, Nodes: nodes, Edges: edges, StartedAt: started}
+		if len(active) > 0 {
+			pr.Running = active[0] // the one that has been running longest
+		}
+		p.emitProgress(pr)
+	}
 
 	for _, stage := range stages {
 		var wave []Source
@@ -150,6 +168,12 @@ func (p *Pipeline) Run(ctx context.Context, t Target) {
 			wg.Add(1)
 			go func(s Source) {
 				defer wg.Done()
+				name := s.Name()
+				step(stageName[stage], func() { active = append(active, name) })
+				defer step(stageName[stage], func() {
+					done++
+					active = slices.DeleteFunc(active, func(n string) bool { return n == name })
+				})
 				if ctx.Err() != nil {
 					return
 				}
@@ -176,11 +200,6 @@ func (p *Pipeline) Run(ctx context.Context, t Target) {
 						finish("error")
 					}
 				}()
-				nodes, edges := p.g.Counts()
-				p.emitProgress(Progress{
-					Phase: stageName[stage], Running: s.Name(),
-					Done: done, Total: total, Nodes: nodes, Edges: edges, StartedAt: started,
-				})
 				c.Log(LogInfo, "запущен")
 				if err := s.Run(ctx, c); err != nil {
 					c.Log(LogError, err.Error())
@@ -195,12 +214,6 @@ func (p *Pipeline) Run(ctx context.Context, t Target) {
 			}(s)
 		}
 		wg.Wait()
-		done += len(wave)
-		nodes, edges := p.g.Counts()
-		p.emitProgress(Progress{
-			Phase: stageName[stage], Done: done, Total: total,
-			Nodes: nodes, Edges: edges, StartedAt: started,
-		})
 	}
 
 	nodes, edges := p.g.Counts()

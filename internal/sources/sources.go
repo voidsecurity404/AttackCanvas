@@ -17,6 +17,7 @@ import (
 func Build(cfg config.Config, consent bool, store *cve.Store) []core.Source {
 	list := []core.Source{
 		recon.DNSSource{},
+		recon.DNSPolicySource{},
 		recon.WhoisSource{Cfg: cfg},
 		recon.CrtShSource{Cfg: cfg},
 		recon.ResolveSource{},
@@ -42,6 +43,7 @@ func Build(cfg config.Config, consent bool, store *cve.Store) []core.Source {
 			scan.RobotsSource{Cfg: cfg},
 			scan.FuzzSource{Cfg: cfg},
 			scan.TLSSource{Cfg: cfg},
+			scan.JARMSource{Cfg: cfg},
 			scan.WebChecksSource{Cfg: cfg},
 			scan.TakeoverSource{Cfg: cfg},
 			scan.BuiltinChecksSource{Cfg: cfg},

@@ -2,11 +2,14 @@
 // animating force simulation (cola.js). Unlike a batch layout (fcose), cola runs
 // asynchronously a little per animation frame, so nodes glide into place while a
 // scan streams in and the UI never freezes.
+import { tr } from "./lang";
 import cytoscape, { type Core, type ElementDefinition, type NodeSingular } from "cytoscape";
 // @ts-ignore - cytoscape-cola ships no types
 import cola from "cytoscape-cola";
 import type { graph } from "./models";
 import { nodeBox } from "./layoutBox";
+import { kindOf } from "./table";
+import { glyph } from "./glyphs";
 
 cytoscape.use(cola);
 
@@ -14,6 +17,7 @@ const TYPE_COLOR: Record<string, string> = {
   ip: "#f59e0b",
   domain: "#38bdf8",
   subdomain: "#60a5fa",
+  external: "#7c8aa0",
   port: "#a78bfa",
   service: "#34d399",
   technology: "#f472b6",
@@ -48,12 +52,12 @@ export interface StatusClass {
   color: string;
 }
 export const STATUS_CLASSES: StatusClass[] = [
-  { key: "2xx", label: "2xx", hint: "OK — страница открывается", color: "#22c55e" },
-  { key: "3xx", label: "3xx", hint: "Редирект — перенаправляет на другой адрес", color: "#3b82f6" },
-  { key: "auth", label: "401/403", hint: "Нужна авторизация / запрещено — защищённый ресурс", color: "#a855f7" },
-  { key: "4xx", label: "4xx", hint: "Ошибка клиента (404 и т. п.)", color: "#eab308" },
-  { key: "5xx", label: "5xx", hint: "Ошибка сервера — признак неисправности", color: "#ef4444" },
-  { key: "other", label: "другое", hint: "1xx или нестандартный код", color: "#94a3b8" },
+  { key: "2xx", label: "2xx", hint: tr("OK — страница открывается"), color: "#22c55e" },
+  { key: "3xx", label: "3xx", hint: tr("Редирект — перенаправляет на другой адрес"), color: "#3b82f6" },
+  { key: "auth", label: "401/403", hint: tr("Нужна авторизация / запрещено — защищённый ресурс"), color: "#a855f7" },
+  { key: "4xx", label: "4xx", hint: tr("Ошибка клиента (404 и т. п.)"), color: "#eab308" },
+  { key: "5xx", label: "5xx", hint: tr("Ошибка сервера — признак неисправности"), color: "#ef4444" },
+  { key: "other", label: tr("другое"), hint: tr("1xx или нестандартный код"), color: "#94a3b8" },
 ];
 const STATUS_BY_KEY = new Map(STATUS_CLASSES.map((c) => [c.key, c]));
 
@@ -84,7 +88,12 @@ export function colorFor(n: graph.Node): string {
   // Anything that answered an HTTP request is coloured by its status code.
   const sc = statusClassOf(statusOf(n));
   if (sc) return sc.color;
-  return TYPE_COLOR[n.type] ?? FALLBACK;
+  return kindColor(kindOf(n));
+}
+
+/** Base colour of a node kind (legend, chips). */
+export function kindColor(kind: string): string {
+  return TYPE_COLOR[kind] ?? FALLBACK;
 }
 
 function sizeFor(n: graph.Node): number {
@@ -95,7 +104,10 @@ function sizeFor(n: graph.Node): number {
       return 36;
     case "subdomain":
     case "service":
-      return 26;
+      return kindOf(n) === "external" ? 20 : 26;
+    case "cve":
+    case "finding":
+      return 22;
     default:
       return 16;
   }
@@ -103,6 +115,8 @@ function sizeFor(n: graph.Node): number {
 
 // Edges that keep a child tight to its parent (service↔cve/port/tech/path).
 const SHORT_EDGES = new Set(["has_cve", "runs_service", "has_technology", "has_port", "path", "finding"]);
+// Hosts stay readable when the whole graph is in view (see scaleLabels).
+const BIG = new Set(["domain", "subdomain", "ip"]);
 const GOLDEN = 2.399963229728653;
 
 /** A connection summary surfaced to the detail panel. */
@@ -162,6 +176,16 @@ export class GraphView {
             "overlay-opacity": 0,
           },
         },
+        {
+          selector: "node[glyph != '']",
+          style: {
+            "background-image": "data(glyph)",
+            "background-width": "58%",
+            "background-height": "58%",
+            "background-image-opacity": 0.9,
+            "background-image-smoothing": "yes",
+          } as any,
+        },
         { selector: "node.focus", style: { "border-width": 4, "border-color": "#e2e8f0" } },
         // CISA KEV (actively exploited) CVEs get a bright red ring.
         { selector: "node[kev = 1]", style: { "border-width": 5, "border-color": "#fecaca" } },
@@ -169,11 +193,11 @@ export class GraphView {
           selector: "edge",
           style: {
             width: 1,
-            "line-color": "#3a4a63",
+            "line-color": "#5b7196",
             // haystack = a plain straight segment between node centres (cheapest
             // edge type to render). Low opacity keeps the many edges converging
             // on the root hub readable as a soft fan.
-            opacity: 0.4,
+            opacity: 0.55,
             "overlay-opacity": 0,
           },
         },
@@ -188,6 +212,9 @@ export class GraphView {
         { selector: "node[tag = 'interesting']", style: { "border-width": 3, "border-color": "#fde047" } },
         { selector: "node[tag = 'fp']", style: { opacity: 0.35 } },
         // Search / type filter.
+        { selector: ".kind-off", style: { display: "none" } },
+        { selector: "node.on-path", style: { "border-width": 4, "border-color": "#f97316", "min-zoomed-font-size": 0 } },
+        { selector: "edge.on-path", style: { "line-color": "#f97316", opacity: 1, width: 4 } },
         { selector: ".hidden", style: { display: "none" } },
         { selector: "node.match", style: { "border-width": 4, "border-color": "#f8fafc" } },
         { selector: ".dim", style: { opacity: 0.07 } },
@@ -227,6 +254,8 @@ export class GraphView {
       }
     });
 
+    this.cy.on("zoom", () => this.scaleLabels());
+
     // The container may be 0-sized or resize after cytoscape initialises (common
     // in a freshly-loaded webview). Without cy.resize() the renderer caches a
     // wrong size and draws nodes outside the visible area — the "graph is empty /
@@ -234,21 +263,41 @@ export class GraphView {
     // re-frames the content whenever the viewport changes size.
     this.ro = new ResizeObserver(() => {
       this.cy.resize();
-      if (this.cy.nodes().length > 0) this.frameContent();
+      // Not while a jump to a node is under way: it would be thrown off target.
+      if (this.cy.nodes().length > 0 && Date.now() >= this.interactUntil) this.frameContent();
     });
     this.ro.observe(container);
+  }
+
+  private labelSize = 10;
+  /**
+   * Zoomed out, labels shrink below reading size and vanish. Host labels grow
+   * to compensate, so the overview still says what is what.
+   */
+  private scaleLabels(force = false) {
+    const want = Math.round(Math.min(26, Math.max(10, 11 / this.cy.zoom())) / 2) * 2;
+    if (!force && want === this.labelSize) return;
+    const hosts = this.cy.nodes("[big = 1]");
+    if (hosts.length > 150) return; // they would only cover each other
+    this.labelSize = want;
+    this.cy.batch(() => hosts.style({ "font-size": want, "text-max-width": `${want * 14}px` } as any));
   }
 
   private highlight(node: NodeSingular) {
     const hood = node.closedNeighborhood();
     this.cy.batch(() => {
-      this.cy.elements().addClass("dim").removeClass("focus");
+      this.cy.elements().addClass("dim").removeClass("focus on-path");
       hood.removeClass("dim");
       hood.addClass("focus");
     });
   }
   private clearHighlight() {
-    this.cy.batch(() => this.cy.elements().removeClass("dim focus"));
+    this.cy.batch(() => this.cy.elements().removeClass("dim focus on-path"));
+  }
+
+  /** Drop every highlight (Esc). */
+  clear() {
+    this.clearHighlight();
   }
 
   /** Neighbours of a node, for the detail panel's "Connections" section. */
@@ -388,6 +437,8 @@ export class GraphView {
   focusNode(id: string): graph.Node | null {
     const n = this.cy.getElementById(id);
     if (n.empty()) return null;
+    this.cy.resize(); // the graph may have been hidden: its cached size is stale
+    this.interactUntil = Date.now() + 1500;
     this.highlight(n as NodeSingular);
     this.cy.animate({ center: { eles: n }, zoom: Math.max(this.cy.zoom(), 1.1) } as any, { duration: 300 });
     return n.data("raw") as graph.Node;
@@ -416,6 +467,43 @@ export class GraphView {
       hood.removeClass("dim");
       nodes.addClass("focus");
     });
+  }
+
+  private hiddenKinds = new Set<string>();
+  /** Hide whole node kinds (legend filter). Applies to nodes added later too. */
+  setHiddenKinds(kinds: string[]) {
+    this.hiddenKinds = new Set(kinds);
+    this.cy.batch(() => this.cy.nodes().forEach((n: any) => this.applyKindFilter(n)));
+  }
+  private applyKindFilter(n: any) {
+    n.toggleClass("kind-off", this.hiddenKinds.has(kindOf(n.data("raw"))));
+  }
+
+  /**
+   * Light up the way from the target to a finding and frame it. Returns false
+   * when none of its nodes is on screen.
+   */
+  showPath(ids: string[]): boolean {
+    let way = this.cy.collection();
+    ids.forEach((id, i) => {
+      const n = this.cy.getElementById(id);
+      way = way.union(n);
+      if (i > 0) way = way.union(n.edgesWith(this.cy.getElementById(ids[i - 1])));
+    });
+    if (way.empty()) return false;
+    this.cy.batch(() => {
+      this.cy.elements().addClass("dim").removeClass("focus on-path hidden match");
+      way.removeClass("dim kind-off").addClass("on-path"); // a filtered-out kind must not hide the way
+    });
+    this.cy.resize();
+    this.interactUntil = Date.now() + 1500;
+    this.cy.animate({ fit: { eles: way, padding: 90 } } as any, {
+      duration: 350,
+      complete: () => {
+        if (this.cy.zoom() > 1.6) this.cy.animate({ zoom: 1.6, center: { eles: way } } as any, { duration: 120 });
+      },
+    });
+    return true;
   }
 
   zoomBy(factor: number) {
@@ -480,9 +568,11 @@ export class GraphView {
         type: n.type,
         color: colorFor(n),
         size: sizeFor(n),
+        glyph: glyph(kindOf(n), !!n.props?.root),
         kev: n.props?.known_exploited ? 1 : 0, // CISA KEV flag
         status: statusClassOf(statusOf(n))?.key ?? "", // HTTP status class
         tag: this.tags.get(n.id) ?? "", // pentester tag
+        big: BIG.has(kindOf(n)) ? 1 : 0,
         root: n.props?.root ? 1 : 0, // the scan target — kept centered
         raw: n,
       },
@@ -519,6 +609,7 @@ export class GraphView {
       } else {
         ex.data("raw", n);
         ex.data("color", colorFor(n));
+        ex.data("glyph", glyph(kindOf(n), !!n.props?.root));
         ex.data("kev", n.props?.known_exploited ? 1 : 0);
         ex.data("status", statusClassOf(statusOf(n))?.key ?? "");
         if (n.label) ex.data("label", n.label);
@@ -553,8 +644,11 @@ export class GraphView {
     // graph piled at one point with only the root visible.
     for (const id of newIds) {
       const node = this.cy.getElementById(id);
-      if (!node.empty()) this.placeNode(node as NodeSingular);
+      if (node.empty()) continue;
+      this.placeNode(node as NodeSingular);
+      if (this.hiddenKinds.size) this.applyKindFilter(node);
     }
+    if (newIds.length > 0 && this.labelSize !== 10) this.scaleLabels(true);
     if (newIds.length > 0) this.dirty = true;
     this.scheduleRelax();
   }

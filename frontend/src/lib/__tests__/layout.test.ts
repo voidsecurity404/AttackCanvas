@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLayout, nodeBox, removeOverlaps, ringLayout, type LNode } from "../layoutCore";
+import { compact, computeLayout, nodeBox, removeOverlaps, ringLayout, type LNode } from "../layoutCore";
 
 const node = (id: string, size = 16, label = id): LNode => ({ id, size, ...nodeBox(size, label) });
 
@@ -71,5 +71,25 @@ describe("computeLayout", () => {
       expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
     }
     expect(overlaps(nodes, pos)).toBe(0);
+  });
+});
+
+describe("compact", () => {
+  const grid = (gap: number) =>
+    Array.from({ length: 60 }, (_, i) => ({ ...node("host" + i, 26, "host" + i + ".example.com"), x: (i % 10) * gap, y: Math.floor(i / 10) * gap }));
+  const area = (it: { x: number; y: number }[]) =>
+    (Math.max(...it.map((i) => i.x)) - Math.min(...it.map((i) => i.x))) * (Math.max(...it.map((i) => i.y)) - Math.min(...it.map((i) => i.y)));
+  const pos = (it: { id: string; x: number; y: number }[]) => Object.fromEntries(it.map((i) => [i.id, i]));
+  it("shrinks a loose layout and never creates an overlap", () => {
+    const items = grid(600), before = area(items);
+    compact(items);
+    expect(area(items)).toBeLessThan(before * 0.4);
+    expect(overlaps(items, pos(items))).toBe(0);
+  });
+  it("leaves a dense layout alone", () => {
+    const items = grid(160).map((i) => ({ ...i, y: (i.y / 160) * 52 }));
+    const before = items.map((i) => ({ ...i }));
+    compact(items);
+    expect(items).toEqual(before);
   });
 });

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { tr } from "../lib/lang";
   import { app, errMsg } from "../lib/state.svelte";
   import { HistoryTargets, HistoryList, HistoryDelete, type HistoryTarget, type HistoryEntry } from "../lib/api";
   import { compareScans, openScan, when } from "../lib/actions";
@@ -32,7 +34,7 @@
     }
   }
   async function del(t: string, id: string) {
-    if (!confirm("Удалить это сканирование из истории?")) return;
+    if (!confirm(tr("Удалить это сканирование из истории?"))) return;
     try {
       await HistoryDelete(t, id);
       scans = scans.filter((s) => s.id !== id);
@@ -51,20 +53,20 @@
 
 <aside class="drawer">
   <div class="drawer-head">
-    <h2>🕓 История сканирований</h2>
-    <button class="ghost sm" onclick={() => (app.drawer = null)} aria-label="Закрыть">✕</button>
+    <h2>{tr("История сканирований")}</h2>
+    <button class="ghost sm" onclick={() => (app.drawer = null)} aria-label={tr("Закрыть")}><Icon name="close" /></button>
   </div>
   {#if loading && targets.length === 0}
-    <p class="muted">Загрузка…</p>
+    <p class="muted">{tr("Загрузка…")}</p>
   {:else if targets.length === 0}
-    <p class="muted">Сохранённых сканирований пока нет. Каждое завершённое сканирование сохраняется сюда автоматически.</p>
+    <p class="muted">{tr("Сохранённых сканирований пока нет. Каждое завершённое сканирование сохраняется сюда автоматически.")}</p>
   {/if}
   <ul class="hist">
     {#each targets as t (t.target)}
       <li>
         <button class="hist-target" class:open={expanded === t.target} onclick={() => expand(t.target)}>
           <span class="name">{t.target}</span>
-          <span class="meta">сканирований: {t.scans} · {when(t.last)}</span>
+          <span class="meta">{tr("сканирований:")} {t.scans} · {when(t.last)}</span>
         </button>
         {#if expanded === t.target}
           <ul class="hist-scans">
@@ -72,14 +74,14 @@
               <li>
                 <div class="scan-line">
                   <span class="when">{when(s.when)}</span>
-                  <span class="meta">узлов: {s.nodes} · находок: {s.findings}{#if s.partial} · <span class="warn-text" title="Сканирование было остановлено или прервано по времени — для сравнения и мониторинга не используется">⚠ неполное</span>{/if}</span>
+                  <span class="meta">{tr("узлов:")} {s.nodes} {tr("· находок:")} {s.findings}{#if s.partial} · <span class="warn-text" title={tr("Сканирование было остановлено или прервано по времени — для сравнения и мониторинга не используется")}>{tr("неполное")}</span>{/if}</span>
                 </div>
                 <div class="scan-actions">
-                  <button class="ghost sm" onclick={() => openScan(t.target, s.id)} disabled={app.running}>📂 Открыть</button>
+                  <button class="ghost sm" onclick={() => openScan(t.target, s.id)} disabled={app.running}>{tr("Открыть")}</button>
                   {#if i < scans.length - 1}
-                    <button class="ghost sm" onclick={() => compareScans(t.target, scans[i + 1].id, s.id)} disabled={app.running} title="Сравнить с предыдущим сканированием">🔁 Сравнить</button>
+                    <button class="ghost sm" onclick={() => compareScans(t.target, scans[i + 1].id, s.id)} disabled={app.running} title={tr("Сравнить с предыдущим сканированием")}>{tr("Сравнить")}</button>
                   {/if}
-                  <button class="ghost sm danger-text" onclick={() => del(t.target, s.id)} title="Удалить">🗑</button>
+                  <button class="ghost sm danger-text" onclick={() => del(t.target, s.id)} title={tr("Удалить")} aria-label={tr("Удалить")}><Icon name="trash" /></button>
                 </div>
               </li>
             {/each}

@@ -88,10 +88,16 @@ func (s JSAnalyzeSource) Run(ctx context.Context, c *core.Collector) error {
 	}
 	sem := make(chan struct{}, conc)
 	var wg sync.WaitGroup
-	var mu sync.Mutex
+	var mu, mapsMu sync.Mutex
 	endpoints := map[string]string{} // endpoint URL -> source JS node id
 	type secret struct{ kind, sample, js string }
 	var secrets []secret
+	type sourceMap struct {
+		url, js string
+		files   int
+		code    bool
+	}
+	var maps []sourceMap
 
 	for jsURL, base := range scripts {
 		wg.Add(1)
@@ -126,6 +132,15 @@ func (s JSAnalyzeSource) Run(ctx context.Context, c *core.Collector) error {
 				mu.Unlock()
 			}
 			RecordBucketRefs(c, text, jsID, "JS: "+jsURL)
+			if mapURL := sourceMapURL(jsURL, text); mapURL != "" && inScopeURL(c, mapURL) {
+				if st, b := s.get(ctx, mapURL); st == 200 {
+					if files, code, ok := parseSourceMap(b); ok {
+						mapsMu.Lock()
+						maps = append(maps, sourceMap{mapURL, jsID, files, code})
+						mapsMu.Unlock()
+					}
+				}
+			}
 			for _, sr := range secretRes {
 				if m := sr.re.FindString(text); m != "" {
 					mu.Lock()
@@ -151,6 +166,16 @@ func (s JSAnalyzeSource) Run(ctx context.Context, c *core.Collector) error {
 			"Секрет в JavaScript: "+sec.kind,
 			"В JavaScript-файле найдено значение, похожее на "+sec.kind+" (образец: "+sec.sample+"). Проверьте, действует ли ключ, и замените его.",
 			sec.js)
+	}
+	sort.Slice(maps, func(i, j int) bool { return maps[i].url < maps[j].url })
+	for _, m := range maps {
+		sev, what := "low", "Файл раскрывает структуру проекта"
+		if m.code {
+			sev, what = "medium", "Файл содержит исходный код целиком"
+		}
+		c.Finding(sev, "sourcemap:"+m.url, "Доступна карта исходного кода: "+trimToPath(m.url),
+			what+": файлов "+itoa(m.files)+".", m.js)
+		c.Evidence("sourcemap:"+m.url, "GET "+m.url+"\nHTTP 200\n\nsources: "+itoa(m.files))
 	}
 	c.Log(core.LogInfo, "js-analyze: скриптов "+itoa(len(scripts))+", эндпоинтов "+itoa(len(eps))+", секретов "+itoa(len(secrets)))
 	c.Flush()

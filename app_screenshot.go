@@ -59,6 +59,10 @@ func (a *App) handleCapture(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if a.isDemo() {
+		writeErr(w, http.StatusConflict, errDemo)
+		return
+	}
 	a.mu.Lock()
 	g, cfg := a.g, a.cfg
 	a.mu.Unlock()
