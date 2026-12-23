@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { tr } from "../lib/lang";
   import { app, errMsg } from "../lib/state.svelte";
   import {
     EventsOn, ParseScope, ProjectDelete, ProjectList, ProjectSave, ProjectScan, QueueGet,
@@ -61,12 +63,12 @@
   async function save() {
     if (!editing) return;
     if (!preview?.targets?.length) {
-      app.flash("В scope нет ни одной цели для сканирования");
+      app.flash(tr("В scope нет ни одной цели для сканирования"));
       return;
     }
     try {
       await ProjectSave({ ...editing, targets: preview.targets ?? [], scope: preview.scope ?? [] });
-      app.flash("✅ Проект сохранён: " + editing.name);
+      app.flash(tr("✅ Проект сохранён: ") + editing.name);
       editing = null;
       load();
     } catch (e) {
@@ -75,7 +77,7 @@
   }
 
   async function run(p: Project) {
-    if (!consent && !confirm("Активное сканирование выключено — будут работать только пассивные источники. Продолжить?")) return;
+    if (!consent && !confirm(tr("Активное сканирование выключено — будут работать только пассивные источники. Продолжить?"))) return;
     try {
       const r = await ProjectScan(p.id, consent);
       app.flash("▶ " + p.name + ": " + r.message);
@@ -86,7 +88,7 @@
   }
 
   async function remove(p: Project) {
-    if (!confirm(`Удалить проект «${p.name}»? История сканирований целей останется.`)) return;
+    if (!confirm(tr("Удалить проект «{0}»? История сканирований целей останется.", p.name))) return;
     try {
       await ProjectDelete(p.id);
       load();
@@ -104,51 +106,49 @@
 
 <aside class="drawer">
   <div class="drawer-head">
-    <h2>📁 Проекты</h2>
-    <button class="ghost sm" onclick={() => (app.drawer = null)} aria-label="Закрыть">✕</button>
+    <h2>{tr("Проекты")}</h2>
+    <button class="ghost sm" onclick={() => (app.drawer = null)} aria-label={tr("Закрыть")}><Icon name="close" /></button>
   </div>
   <p class="muted sm">
-    Проект — набор целей с общей областью (scope) и исключениями. Все цели сканируются по очереди;
-    хосты из «out of scope» никогда не зондируются активно.
+    {tr("Проект — набор целей с общей областью (scope) и исключениями. Все цели сканируются по очереди; хосты из «out of scope» никогда не зондируются активно.")}
   </p>
 
   {#if queue && (queue.running || queue.pending.length)}
     <div class="mon-change">
-      ⏳ {queue.running ? `Сейчас: ${queue.target}${queue.project ? ` (${queue.project})` : ""}` : "Ожидание"}
-      {#if queue.pending.length} · в очереди: {queue.pending.join(", ")}{/if}
+      {queue.running ? tr("Сейчас: {0}{1}", queue.target, queue.project ? ` (${queue.project})` : "") : tr("Ожидание")}
+      {#if queue.pending.length} {tr("· в очереди:")} {queue.pending.join(", ")}{/if}
     </div>
   {/if}
 
   {#if editing}
     <div class="mon-add">
-      <input type="text" placeholder="Название (например, Acme bug bounty)" bind:value={editing.name} />
-      <label class="sm">Scope — по строке: домен, *.wildcard, URL, IP, CIDR. «!хост» или раздел «out of scope:» — исключения.
-        Можно вставить экспорт scope HackerOne (CSV).
+      <input type="text" placeholder={tr("Название (например, Acme bug bounty)")} bind:value={editing.name} />
+      <label class="sm">{tr("Scope — по строке: домен, *.wildcard, URL, IP, CIDR. «!хост» или раздел «out of scope:» — исключения. Можно вставить экспорт scope HackerOne (CSV).")}
         <textarea rows="9" bind:value={scopeText} placeholder={"*.acme.com\napi.acme.io\n10.20.0.0/16\n\nout of scope:\nstatus.acme.com"}></textarea>
       </label>
-      <label class="row sm">📄 <input type="file" accept=".csv,.txt" onchange={loadFile} /></label>
+      <label class="row sm"><input type="file" accept=".csv,.txt" onchange={loadFile} /></label>
       {#if preview}
         <div class="meta">
-          🎯 Цели ({preview.targets?.length ?? 0}): {(preview.targets ?? []).join(", ") || "—"}<br />
-          ✅ В scope: {(preview.scope ?? []).filter((s) => !s.startsWith("!")).join(", ") || "—"}<br />
-          ⛔ Исключено: {(preview.scope ?? []).filter((s) => s.startsWith("!")).map((s) => s.slice(1)).join(", ") || "—"}
-          {#if preview.skipped?.length}<br />⏭ Пропущено (не сетевые активы): {preview.skipped.join(", ")}{/if}
+          {tr("Цели (")}{preview.targets?.length ?? 0}): {(preview.targets ?? []).join(", ") || "—"}<br />
+          {tr("В scope")}: {(preview.scope ?? []).filter((s) => !s.startsWith("!")).join(", ") || "—"}<br />
+          {tr("Исключено:")} {(preview.scope ?? []).filter((s) => s.startsWith("!")).map((s) => s.slice(1)).join(", ") || "—"}
+          {#if preview.skipped?.length}<br />{tr("Пропущено (не сетевые активы):")} {preview.skipped.join(", ")}{/if}
         </div>
       {/if}
       <div class="mon-actions">
-        <button class="primary sm" onclick={save}>💾 Сохранить</button>
-        <button class="ghost sm" onclick={() => (editing = null)}>Отмена</button>
+        <button class="primary sm" onclick={save}>{tr("Сохранить")}</button>
+        <button class="ghost sm" onclick={() => (editing = null)}>{tr("Отмена")}</button>
       </div>
     </div>
   {:else}
     <div class="mon-actions">
-      <button class="primary sm" onclick={startNew}>＋ Новый проект</button>
-      <label class="row sm"><input type="checkbox" bind:checked={consent} /> Активное сканирование (есть письменное разрешение)</label>
+      <button class="primary sm" onclick={startNew}>{tr("Новый проект")}</button>
+      <label class="row sm"><input type="checkbox" bind:checked={consent} /> {tr("Активное сканирование (есть письменное разрешение)")}</label>
     </div>
   {/if}
 
   {#if projects.length === 0 && !editing}
-    <p class="muted center sm">Проектов пока нет.</p>
+    <p class="muted center sm">{tr("Проектов пока нет.")}</p>
   {/if}
   <ul class="mon-list">
     {#each projects as p (p.id)}
@@ -156,14 +156,14 @@
         <div class="mon-line">
           <span class="name">{p.name}</span>
           <span>
-            <button class="ghost sm" onclick={() => run(p)} title="Сканировать все цели по очереди">▶</button>
-            <button class="ghost sm" onclick={() => edit(p)} title="Изменить">✏️</button>
-            <button class="ghost sm danger-text" onclick={() => remove(p)} title="Удалить">🗑</button>
+            <button class="ghost sm" onclick={() => run(p)} title={tr("Сканировать все цели по очереди")}>▶</button>
+            <button class="ghost sm" onclick={() => edit(p)} title={tr("Изменить")} aria-label={tr("Изменить")}><Icon name="edit" /></button>
+            <button class="ghost sm danger-text" onclick={() => remove(p)} title={tr("Удалить")} aria-label={tr("Удалить")}><Icon name="trash" /></button>
           </span>
         </div>
-        <div class="meta">🎯 {p.targets.join(", ")}</div>
+        <div class="meta">{tr("Цели")}: {p.targets.join(", ")}</div>
         {#if p.scope.some((s) => s.startsWith("!"))}
-          <div class="meta">⛔ {p.scope.filter((s) => s.startsWith("!")).map((s) => s.slice(1)).join(", ")}</div>
+          <div class="meta">{tr("Исключено")}: {p.scope.filter((s) => s.startsWith("!")).map((s) => s.slice(1)).join(", ")}</div>
         {/if}
       </li>
     {/each}

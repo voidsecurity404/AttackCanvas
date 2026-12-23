@@ -94,9 +94,11 @@ func (s TLSSource) inspect(ctx context.Context, c *core.Collector, host, port st
 		case days < 0:
 			c.Finding("high", "cert-expired:"+key, "Срок действия TLS-сертификата истёк: "+name,
 				fmt.Sprintf("Сертификат истёк %s (%d дн. назад).", cert.NotAfter.Format("2006-01-02"), -days), hostID)
+			c.Evidence("cert-expired:"+key, certEvidence(key, cert))
 		case days < 21:
 			c.Finding("medium", "cert-expiring:"+key, "TLS-сертификат скоро истечёт: "+name,
 				fmt.Sprintf("Сертификат истечёт через %d дн. (%s).", days, cert.NotAfter.Format("2006-01-02")), hostID)
+			c.Evidence("cert-expiring:"+key, certEvidence(key, cert))
 		}
 	}
 
@@ -108,8 +110,16 @@ func (s TLSSource) inspect(ctx context.Context, c *core.Collector, host, port st
 		if s.supports(ctx, host, port, v.ver) {
 			c.Finding("medium", "weak-tls:"+key+":"+v.name, "Поддерживается устаревший "+v.name+": "+name,
 				v.name+" устарел и считается небезопасным; его нужно отключить.", hostID)
+			c.Evidence("weak-tls:"+key+":"+v.name, "TLS handshake "+key+"\n\n"+v.name+": accepted")
 		}
 	}
+}
+
+// certEvidence quotes the certificate the server presented.
+func certEvidence(endpoint string, cert *x509.Certificate) string {
+	return fmt.Sprintf("TLS handshake %s\n\nSubject: %s\nIssuer: %s\nNot before: %s\nNot after: %s\nSerial: %x",
+		endpoint, clip(cert.Subject.String(), 200), clip(cert.Issuer.String(), 200),
+		cert.NotBefore.UTC().Format(time.RFC3339), cert.NotAfter.UTC().Format(time.RFC3339), cert.SerialNumber)
 }
 
 func (s TLSSource) dial(ctx context.Context, host, port string, conf *tls.Config) (*tls.Conn, error) {

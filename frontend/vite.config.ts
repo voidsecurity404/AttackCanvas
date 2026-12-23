@@ -3,6 +3,8 @@ import {svelte} from '@sveltejs/vite-plugin-svelte'
 
 // In `npm run dev`, API + SSE calls are proxied to the Go server on :8081.
 export default defineConfig({
+  // Relative asset paths: the static demo lives under /osint-forge/ on GitHub Pages.
+  base: './',
   plugins: [svelte()],
   server: {
     proxy: {

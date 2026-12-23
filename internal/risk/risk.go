@@ -58,10 +58,18 @@ func isHost(t graph.NodeType) bool {
 	return t == graph.NodeDomain || t == graph.NodeSubdomain || t == graph.NodeIP
 }
 
-// falsePositive reports a node the pentester tagged as a false positive.
-func falsePositive(n *graph.Node) bool {
+// FalsePositive reports a node the pentester tagged as a false positive.
+func FalsePositive(n *graph.Node) bool {
 	tags, _ := n.Props["pentester_tags"].(string)
-	return strings.Contains(tags, "fp") || strings.Contains(strings.ToLower(tags), "ложн")
+	tags = strings.ToLower(tags) // the key, or its label in either language
+	return strings.Contains(tags, "fp") || strings.Contains(tags, "ложн") || strings.Contains(tags, "false positive")
+}
+
+// Closed reports an issue that no longer needs work: tagged as a false
+// positive, fixed, or accepted by the owner.
+func Closed(n *graph.Node) bool {
+	st, _ := n.Props["pentester_status"].(string)
+	return FalsePositive(n) || st == "fixed" || st == "accepted"
 }
 
 // Rank scores every host that carries at least one issue, riskiest first.
@@ -97,7 +105,7 @@ func Rank(d graph.Delta) []HostRisk {
 					continue // never walk into another host
 				}
 				queue = append(queue, nb)
-				if falsePositive(n) {
+				if Closed(n) {
 					continue
 				}
 				sev := strings.ToLower(propStr(n, "severity"))

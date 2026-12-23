@@ -319,6 +319,9 @@ func (s BuiltinChecksSource) Run(ctx context.Context, c *core.Collector) error {
 				}
 				c.Finding(normaliseSeverity(t.Severity), "check:"+t.ID+":"+at,
 					t.Name+" ("+at+")", desc+"\n\nНайдено: "+at, baseID)
+				// Headers only: the body of an env/actuator/dump template is
+				// exactly the secret that must not end up in a report.
+				c.Evidence("check:"+t.ID+":"+at, httpEvidence("GET", at, "", &http.Response{StatusCode: status, Header: header}, ""))
 				c.Flush()
 			}(base, baseID, tmpls[i])
 		}

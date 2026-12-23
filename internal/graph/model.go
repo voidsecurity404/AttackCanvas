@@ -41,6 +41,29 @@ type Node struct {
 	Props map[string]any `json:"props,omitempty"`
 }
 
+// KindExternal is the display kind of a host that belongs to another
+// organisation (the target's MX/NS/CNAME servers, neighbours on a shared IP).
+// Such nodes keep the type (and so the id) "subdomain": changing the id would
+// make every stored scan differ from the next one.
+const KindExternal NodeType = "external"
+
+// IsExternal reports whether the node is a host outside the target's domains.
+func (n *Node) IsExternal() bool {
+	if n == nil || n.Type != NodeSubdomain {
+		return false
+	}
+	ext, _ := n.Props["external"].(bool)
+	return ext
+}
+
+// Kind is the type to show to a person: Type, or KindExternal.
+func (n *Node) Kind() NodeType {
+	if n.IsExternal() {
+		return KindExternal
+	}
+	return n.Type
+}
+
 // Edge is a directed relationship between two nodes (e.g. "resolves_to").
 type Edge struct {
 	ID     string `json:"id"`
@@ -58,6 +81,8 @@ type Delta struct {
 	// kept for viewing, but never used as the baseline of a later comparison
 	// (everything it missed would look "new").
 	Partial bool `json:"partial,omitempty"`
+	// ScannedAt is when the scan started (unix ms); 0 in older stored scans.
+	ScannedAt int64 `json:"scannedAt,omitempty"`
 }
 
 // Empty reports whether the delta carries nothing new.

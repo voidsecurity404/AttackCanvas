@@ -46,7 +46,7 @@ jobs:
               -ldflags "-s -w -X main.version=${VERSION}" -o "build/$name/osint-forge$ext" .
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
               -ldflags "-s -w -X main.version=${VERSION}" -o "build/$name/reconcli$ext" ./cmd/reconcli
-            cp README.md LICENSE "build/$name/"
+            cp README.md README.ru.md LICENSE "build/$name/"
             if [ "$os" = windows ]; then
               (cd build && zip -qr "../dist/$name.zip" "$name")
             else

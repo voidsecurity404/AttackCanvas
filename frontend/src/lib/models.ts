@@ -29,6 +29,11 @@ export namespace config {
 	    screenshots: boolean;
 	    favicon_hash: boolean;
 	    bucket_checks: boolean;
+	    jarm: boolean;
+	    ai_provider: string;
+	    ai_key: string;
+	    ai_model: string;
+	    ai_local_url: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -64,6 +69,11 @@ export namespace config {
 	        this.screenshots = source["screenshots"];
 	        this.favicon_hash = source["favicon_hash"];
 	        this.bucket_checks = source["bucket_checks"];
+	        this.jarm = source["jarm"];
+	        this.ai_provider = source["ai_provider"];
+	        this.ai_key = source["ai_key"];
+	        this.ai_model = source["ai_model"];
+	        this.ai_local_url = source["ai_local_url"];
 	    }
 	}
 

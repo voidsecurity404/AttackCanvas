@@ -1,8 +1,13 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { tr } from "../lib/lang";
   import { app } from "../lib/state.svelte";
   import { stageName } from "../lib/i18n";
 
-  let showLogs = $state(true);
+  // Closed by default: a wall of log lines is not the first thing a user needs.
+  // Errors still show, as a count on the button.
+  let showLogs = $state(false);
+  const errors = $derived(app.logs.filter((l) => l.level === "error").length);
   let logEl = $state<HTMLDivElement | null>(null);
   // Follow the newest line like a terminal — unless the user scrolled up to
   // read something, then leave the position alone until they scroll back down.
@@ -22,8 +27,8 @@
   });
 
   const ABORTED: Record<string, string> = {
-    cancelled: "Остановлено — результат неполный",
-    timeout: "Прервано по лимиту времени — результат неполный",
+    cancelled: tr("Остановлено — результат неполный"),
+    timeout: tr("Прервано по лимиту времени — результат неполный"),
   };
 </script>
 
@@ -31,27 +36,28 @@
   <div class="status">
     <span class="dot" class:on={app.running}></span>
     {#if app.progress?.finished && app.progress.aborted}
-      <strong class="warn">{ABORTED[app.progress.aborted] ?? "Сканирование прервано"}</strong>
+      <strong class="warn">{ABORTED[app.progress.aborted] ?? tr("Сканирование прервано")}</strong>
     {:else if app.progress}
       <strong>{stageName(app.progress.phase)}</strong>
       {#if app.progress.running}· {app.progress.running}{/if}
       · {app.progress.done}/{app.progress.total}
     {:else if app.running}
-      <strong>Сканирование…</strong>
+      <strong>{tr("Сканирование…")}</strong>
     {:else}
-      Готово
+      {tr("Готово")}
     {/if}
-    <span class="sep">|</span>
-    <span>узлов: {app.liveCounts.nodes} · связей: {app.liveCounts.edges}</span>
+    <span class="sep" aria-hidden="true">|</span>
+    <span>{tr("узлов:")} {app.liveCounts.nodes} {tr("· связей:")} {app.liveCounts.edges}</span>
     {#if app.layoutBusy}
-      <span class="sep">|</span><span class="layout-busy" title="Узлы раскладываются так, чтобы не перекрываться (в фоне, интерфейс не блокируется)">🧭 Раскладка графа…</span>
+      <span class="sep" aria-hidden="true">|</span><span class="layout-busy" title={tr("Узлы раскладываются так, чтобы не перекрываться (в фоне, интерфейс не блокируется)")}>{tr("Раскладка графа…")}</span>
     {/if}
     {#if !app.nmapOk}
-      <span class="sep">|</span><span class="warn">nmap не установлен — резервный сканер</span>
+      <span class="sep" aria-hidden="true">|</span><span class="warn">{tr("nmap не установлен — резервный сканер")}</span>
     {/if}
     <span class="grow"></span>
-    <button class="ghost sm" onclick={() => (showLogs = !showLogs)}>
-      {showLogs ? "Скрыть журнал" : "Журнал"}
+    <button class="ghost sm" aria-expanded={showLogs} onclick={() => (showLogs = !showLogs)}>
+      <Icon name="file" size={14} /> {showLogs ? tr("Скрыть журнал") : tr("Журнал")}
+      {#if errors}<span class="pill bad" title={tr("Ошибок в журнале: {0}", errors)}>{errors}</span>{/if}
     </button>
   </div>
   {#if showLogs}
@@ -59,7 +65,7 @@
       {#each app.logs as l}
         <div class="log {l.level}"><span class="src">{l.source}</span> {l.message}</div>
       {/each}
-      {#if app.logs.length === 0}<div class="muted">Здесь появится журнал…</div>{/if}
+      {#if app.logs.length === 0}<div class="muted">{tr("Здесь появится журнал…")}</div>{/if}
     </div>
   {/if}
 </footer>

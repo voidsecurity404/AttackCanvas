@@ -155,3 +155,16 @@ func (s Scope) Allows(host string) bool {
 	}
 	return false
 }
+
+// OwnName reports whether a hostname belongs to the target or to an extra
+// in-scope domain. Unlike Allows it ignores strictness and exclusions: an
+// excluded host must not be probed, but it is still the target's own.
+func (s Scope) OwnName(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	for _, d := range s.domains {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
+}

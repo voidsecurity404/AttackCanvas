@@ -444,6 +444,17 @@ var webPortHints = map[string]bool{
 	"9000": true, "9090": true, "9443": true,
 }
 
+// maybeWeb reports whether a service name leaves room for a web server. An
+// unidentified service has to be asked: nmap says "unknown" (or just "ssl")
+// for many real web apps, and skipping them lost every finding behind them.
+func maybeWeb(service string) bool {
+	switch service {
+	case "", "unknown", "ssl", "ssl/unknown", "tcpwrapped":
+		return true
+	}
+	return strings.Contains(service, "http")
+}
+
 func (s WebPortsSource) Run(ctx context.Context, c *core.Collector) error {
 	ctx = withScope(ctx, c)
 	h := HTTPSource{Cfg: s.Cfg}
@@ -474,8 +485,8 @@ func (s WebPortsSource) Run(ctx context.Context, c *core.Collector) error {
 		if !ok {
 			continue
 		}
-		svc := strings.ToLower(fmt.Sprint(n.Props["service"]))
-		if !strings.Contains(svc, "http") && !webPortHints[port] {
+		svc, _ := n.Props["service"].(string)
+		if !maybeWeb(strings.ToLower(svc)) && !webPortHints[port] {
 			continue
 		}
 		if !c.InScope(ip) {

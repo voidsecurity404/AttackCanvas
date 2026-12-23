@@ -170,9 +170,48 @@ export function computeLayout(req: LRequest, tune: LTune = {}): Positions {
   spreadOut(items, tune.spread ?? 1.2);
   // Time budget grows with the graph: ~1.5 s small, ~7 s at 4k nodes.
   removeOverlaps(items, 6, 100000, tune.overlapMs ?? 1500 + n * 1.5);
+  if (n <= 800) compact(items);
   const out: Positions = {};
   for (const it of items) out[it.id] = { x: it.x, y: it.y };
   return out;
+}
+
+/**
+ * Pull a loose layout together: force layouts leave wide empty gaps, and the
+ * whole graph then only fits on screen with unreadably small nodes. Shrinks
+ * step by step about the centre, repairing overlaps after each step, and keeps
+ * the last state that was overlap-free and really smaller.
+ */
+export function compact(items: { x: number; y: number; w: number; h: number; size: number }[], budgetMs = 500) {
+  const started = Date.now();
+  const extent = () => {
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const it of items) {
+      x1 = Math.min(x1, it.x - it.w / 2); x2 = Math.max(x2, it.x + it.w / 2);
+      y1 = Math.min(y1, it.y); y2 = Math.max(y2, it.y + it.h);
+    }
+    return { w: x2 - x1, h: y2 - y1, cx: (x1 + x2) / 2, cy: (y1 + y2) / 2 };
+  };
+  if (items.length < 3) return;
+  let need = 0;
+  for (const it of items) need += (it.w + 8) * (it.h + 8);
+  let cur = extent();
+  // Below ~2.2× the needed area clusters start to merge into one block.
+  for (let step = 0; step < 12 && cur.w * cur.h > need * 2.2; step++) {
+    const before = items.map((it) => ({ x: it.x, y: it.y }));
+    for (const it of items) {
+      it.x = cur.cx + (it.x - cur.cx) * 0.88;
+      it.y = cur.cy + (it.y - cur.cy) * 0.88;
+    }
+    const left = removeOverlaps(items, 6, 400, Math.max(1, budgetMs - (Date.now() - started)));
+    const next = extent();
+    if (left > 0 || next.w * next.h > cur.w * cur.h * 0.98) {
+      items.forEach((it, i) => Object.assign(it, before[i]));
+      return;
+    }
+    cur = next;
+    if (Date.now() - started > budgetMs) return;
+  }
 }
 
 interface Ring {

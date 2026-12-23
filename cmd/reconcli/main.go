@@ -35,10 +35,17 @@ import (
 	"osint-forge/internal/cve"
 	"osint-forge/internal/graph"
 	"osint-forge/internal/history"
+	"osint-forge/internal/i18n"
 	"osint-forge/internal/project"
 	"osint-forge/internal/report"
 	"osint-forge/internal/risk"
 	"osint-forge/internal/sources"
+)
+
+// Output language: OSINT_FORGE_LANG, else the system locale.
+var (
+	lang = i18n.FromEnv()
+	tr   = i18n.For(lang)
 )
 
 // stubEmitter prints live events to stderr.
@@ -49,45 +56,46 @@ func (e stubEmitter) EmitDelta(d graph.Delta) {
 		return
 	}
 	for _, n := range d.Nodes {
-		fmt.Fprintf(os.Stderr, "  + [%s] %s\n", n.Type, n.Label)
+		fmt.Fprintf(os.Stderr, "  + [%s] %s\n", n.Type, i18n.Text(lang, n.Label))
 	}
 }
 func (e stubEmitter) EmitLog(l core.LogLine) {
-	fmt.Fprintf(os.Stderr, "  · %-12s %s\n", l.Source, l.Message)
+	fmt.Fprintf(os.Stderr, "  · %-12s %s\n", l.Source, i18n.Text(lang, l.Message))
 }
 func (e stubEmitter) EmitProgress(p core.Progress) {
-	fmt.Fprintf(os.Stderr, "== %s (%d/%d) узлов=%d связей=%d\n", p.Phase, p.Done, p.Total, p.Nodes, p.Edges)
+	fmt.Fprintf(os.Stderr, tr("== %s (%d/%d) узлов=%d связей=%d\n"), p.Phase, p.Done, p.Total, p.Nodes, p.Edges)
 }
 
 func main() {
-	active := flag.Bool("active", false, "также выполнить активное сканирование (nmap/http) — только для разрешённых целей")
-	quiet := flag.Bool("quiet", false, "не выводить каждый найденный узел")
-	obsidian := flag.String("obsidian", "", "экспортировать результат как хранилище Obsidian в эту папку")
-	timeout := flag.Duration("timeout", 0, "лимит времени на одну цель (например, 30m); 0 = из настроек")
-	noScope := flag.Bool("no-scope", false, "отключить защиту области сканирования (ОПАСНО)")
-	jsonOut := flag.String("json", "", "записать JSON-отчёт по этому пути ({target} — имя цели)")
-	mdOut := flag.String("md", "", "записать Markdown-отчёт по этому пути")
-	csvOut := flag.String("csv", "", "записать CSV с находками/CVE по этому пути")
-	sarifOut := flag.String("sarif", "", "записать отчёт SARIF 2.1.0 по этому пути")
-	htmlOut := flag.String("html", "", "записать HTML-отчёт по этому пути")
-	doDiff := flag.Bool("diff", false, "сохранить сканирование и показать изменения с прошлого запуска")
-	targetsFile := flag.String("targets", "", "файл со списком целей (по одной в строке)")
-	scopeFile := flag.String("scope", "", "файл scope: домены, CIDR, «!исключения», раздел «out of scope:», CSV HackerOne")
-	failOn := flag.String("fail-on", "", "CI: код выхода 1, если найдена находка/CVE этой серьёзности или выше (low|medium|high|critical)")
-	newOnly := flag.Bool("new-only", false, "CI: для -fail-on учитывать только новое с прошлого запуска (включает сохранение истории)")
+	active := flag.Bool("active", false, tr("также выполнить активное сканирование (nmap/http) — только для разрешённых целей"))
+	quiet := flag.Bool("quiet", false, tr("не выводить каждый найденный узел"))
+	obsidian := flag.String("obsidian", "", tr("экспортировать результат как хранилище Obsidian в эту папку"))
+	timeout := flag.Duration("timeout", 0, tr("лимит времени на одну цель (например, 30m); 0 = из настроек"))
+	noScope := flag.Bool("no-scope", false, tr("отключить защиту области сканирования (ОПАСНО)"))
+	jsonOut := flag.String("json", "", tr("записать JSON-отчёт по этому пути ({target} — имя цели)"))
+	mdOut := flag.String("md", "", tr("записать Markdown-отчёт по этому пути"))
+	csvOut := flag.String("csv", "", tr("записать CSV с находками/CVE по этому пути"))
+	sarifOut := flag.String("sarif", "", tr("записать отчёт SARIF 2.1.0 по этому пути"))
+	htmlOut := flag.String("html", "", tr("записать HTML-отчёт по этому пути"))
+	doDiff := flag.Bool("diff", false, tr("сохранить сканирование и показать изменения с прошлого запуска"))
+	targetsFile := flag.String("targets", "", tr("файл со списком целей (по одной в строке)"))
+	scopeFile := flag.String("scope", "", tr("файл scope: домены, CIDR, «!исключения», раздел «out of scope:», CSV HackerOne"))
+	failOn := flag.String("fail-on", "", tr("CI: код выхода 1, если найдена находка/CVE этой серьёзности или выше (low|medium|high|critical)"))
+	newOnly := flag.Bool("new-only", false, tr("CI: для -fail-on учитывать только новое с прошлого запуска (включает сохранение истории)"))
+	profile := flag.String("profile", "", tr("профиль сканирования: quick | standard | full"))
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "использование: reconcli [флаги] <ip-или-домен> [ещё цели…]   (флаги указываются ДО целей)")
-		fmt.Fprintln(os.Stderr, "             reconcli [флаги] -targets targets.txt | -scope scope.txt")
+		fmt.Fprintln(os.Stderr, tr("использование: reconcli [флаги] <ip-или-домен> [ещё цели…]   (флаги указываются ДО целей)"))
+		fmt.Fprintln(os.Stderr, tr("             reconcli [флаги] -targets targets.txt | -scope scope.txt"))
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 	if *failOn != "" && severityRank[strings.ToLower(*failOn)] == 0 {
-		fmt.Fprintf(os.Stderr, "reconcli: -fail-on %q: ожидается low, medium, high или critical\n", *failOn)
+		fmt.Fprintf(os.Stderr, tr("reconcli: -fail-on %q: ожидается low, medium, high или critical\n"), *failOn)
 		os.Exit(2)
 	}
 	for _, a := range flag.Args() {
 		if strings.HasPrefix(a, "-") {
-			fmt.Fprintf(os.Stderr, "reconcli: %q указан после цели — флаги нужно писать ДО цели\n", a)
+			fmt.Fprintf(os.Stderr, tr("reconcli: %q указан после цели — флаги нужно писать ДО цели\n"), a)
 			flag.Usage()
 			os.Exit(2)
 		}
@@ -95,7 +103,12 @@ func main() {
 
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "config:", err, "(используются настройки по умолчанию)")
+		fmt.Fprintln(os.Stderr, "config:", err, tr("(используются настройки по умолчанию)"))
+	}
+
+	if cfg, err = cfg.WithProfile(*profile); err != nil {
+		fmt.Fprintln(os.Stderr, "reconcli:", i18n.Error(lang, err))
+		os.Exit(2)
 	}
 
 	// Targets: arguments, -targets file, and (when nothing else) the scope file.
@@ -125,7 +138,7 @@ func main() {
 			raw = imp.Targets
 		}
 		if len(imp.Skipped) > 0 {
-			fmt.Fprintf(os.Stderr, "scope: пропущено (не сетевые активы): %s\n", strings.Join(imp.Skipped, ", "))
+			fmt.Fprintf(os.Stderr, tr("scope: пропущено (не сетевые активы): %s\n"), strings.Join(imp.Skipped, ", "))
 		}
 	}
 	var targets []core.Target
@@ -133,7 +146,7 @@ func main() {
 	for _, r := range raw {
 		t := core.ParseTarget(r)
 		if !t.Valid {
-			fmt.Fprintf(os.Stderr, "неверная цель %q: укажите корректный IP-адрес или домен (например, 1.1.1.1 или example.com)\n", r)
+			fmt.Fprintf(os.Stderr, tr("неверная цель %q: укажите корректный IP-адрес или домен (например, 1.1.1.1 или example.com)\n"), r)
 			os.Exit(2)
 		}
 		if l := labelOf(t); !seen[l] {
@@ -182,14 +195,16 @@ func main() {
 		if budget > 0 {
 			tctx, cancel = context.WithTimeout(ctx, budget)
 		}
+		started := time.Now()
 		pipe.Run(tctx, t)
 		complete := tctx.Err() == nil
 		cancel()
 		if !complete {
 			allComplete = false
-			fmt.Fprintln(os.Stderr, "⚠ сканирование не завершилось полностью (остановлено или истёк лимит времени) — результат неполный")
+			fmt.Fprintln(os.Stderr, tr("⚠ сканирование не завершилось полностью (остановлено или истёк лимит времени) — результат неполный"))
 		}
 		snap := g.Snapshot()
+		snap.ScannedAt = started.UnixMilli()
 		printSummary(label, snap)
 
 		if *obsidian != "" {
@@ -199,9 +214,9 @@ func main() {
 			}
 			n, err := g.ExportVault(dir)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "экспорт Obsidian:", err)
+				fmt.Fprintln(os.Stderr, tr("экспорт Obsidian:"), err)
 			} else {
-				fmt.Printf("Хранилище Obsidian: %d заметок → %s\n", n, dir)
+				fmt.Printf(tr("Хранилище Obsidian: %d заметок → %s\n"), n, dir)
 			}
 		}
 		writeReports(snap, label, multi, *jsonOut, *mdOut, *csvOut, *sarifOut, *htmlOut)
@@ -212,27 +227,27 @@ func main() {
 			diff, derr := history.DiffAgainstPrevious(label, snap)
 			if complete {
 				if _, serr := history.Save(label, snap); serr != nil {
-					fmt.Fprintln(os.Stderr, "сохранение истории:", serr)
+					fmt.Fprintln(os.Stderr, tr("сохранение истории:"), serr)
 				}
 			} else {
-				fmt.Fprintln(os.Stderr, "diff: неполное сканирование не сохранено")
+				fmt.Fprintln(os.Stderr, tr("diff: неполное сканирование не сохранено"))
 			}
 			switch {
 			case derr != nil:
 				fmt.Fprintln(os.Stderr, "diff:", derr)
 			case !diff.HasPrevious:
 				if *doDiff {
-					fmt.Println("\n=== DIFF === (первое сканирование — сравнивать не с чем)")
+					fmt.Println(tr("\n=== DIFF === (первое сканирование — сравнивать не с чем)"))
 				}
 			default:
 				if *doDiff {
-					fmt.Printf("\n=== DIFF относительно %s ===\n", diff.Previous.Format("2006-01-02 15:04"))
-					fmt.Printf("  +%d новых, -%d исчезло\n", len(diff.Added), len(diff.Removed))
+					fmt.Printf(tr("\n=== DIFF относительно %s ===\n"), diff.Previous.Format("2006-01-02 15:04"))
+					fmt.Printf(tr("  +%d новых, -%d исчезло\n"), len(diff.Added), len(diff.Removed))
 					for _, n := range diff.Added {
-						fmt.Printf("  + [%s] %s\n", n.Type, n.Label)
+						fmt.Printf("  + [%s] %s\n", n.Type, i18n.Text(lang, n.Label))
 					}
 					for _, n := range diff.Removed {
-						fmt.Printf("  - [%s] %s\n", n.Type, n.Label)
+						fmt.Printf("  - [%s] %s\n", n.Type, i18n.Text(lang, n.Label))
 					}
 				}
 				if *newOnly {
@@ -253,20 +268,20 @@ func main() {
 	}
 	scopeNote := ""
 	if *newOnly {
-		scopeNote = " (только новое)"
+		scopeNote = tr(" (только новое)")
 	}
 	if len(hits) > 0 {
-		fmt.Fprintf(os.Stderr, "\n✖ CI-проверка не пройдена: %d находок с серьёзностью ≥ %s%s\n", len(hits), *failOn, scopeNote)
+		fmt.Fprintf(os.Stderr, tr("\n✖ CI-проверка не пройдена: %d находок с серьёзностью ≥ %s%s\n"), len(hits), *failOn, scopeNote)
 		for _, h := range hits {
-			fmt.Fprintln(os.Stderr, "  "+describeHit(h))
+			fmt.Fprintln(os.Stderr, "  "+i18n.Text(lang, describeHit(h)))
 		}
 		os.Exit(1)
 	}
 	if !allComplete {
-		fmt.Fprintln(os.Stderr, "\n⚠ CI-проверка не выполнена: сканирование неполное")
+		fmt.Fprintln(os.Stderr, tr("\n⚠ CI-проверка не выполнена: сканирование неполное"))
 		os.Exit(3)
 	}
-	fmt.Fprintf(os.Stderr, "\n✔ CI-проверка пройдена: находок с серьёзностью ≥ %s%s нет\n", *failOn, scopeNote)
+	fmt.Fprintf(os.Stderr, tr("\n✔ CI-проверка пройдена: находок с серьёзностью ≥ %s%s нет\n"), *failOn, scopeNote)
 }
 
 func labelOf(t core.Target) string {
@@ -282,7 +297,7 @@ func printSummary(label string, snap graph.Delta) {
 	for _, n := range snap.Nodes {
 		byType[n.Type]++
 	}
-	fmt.Printf("\n=== РЕЗУЛЬТАТ для %s ===\n", label)
+	fmt.Printf(tr("\n=== РЕЗУЛЬТАТ для %s ===\n"), label)
 	var types []string
 	for t := range byType {
 		types = append(types, string(t))
@@ -291,9 +306,9 @@ func printSummary(label string, snap graph.Delta) {
 	for _, t := range types {
 		fmt.Printf("%-12s %d\n", t, byType[graph.NodeType(t)])
 	}
-	fmt.Printf("ИТОГО        %d узлов, %d связей\n", len(snap.Nodes), len(snap.Edges))
+	fmt.Printf(tr("ИТОГО        %d узлов, %d связей\n"), len(snap.Nodes), len(snap.Edges))
 	if ranked := risk.Rank(snap); len(ranked) > 0 {
-		fmt.Println("\n--- Приоритеты (риск 0–100) ---")
+		fmt.Println(tr("\n--- Приоритеты (риск 0–100) ---"))
 		for i, h := range ranked {
 			if i == 5 {
 				break
@@ -304,17 +319,18 @@ func printSummary(label string, snap graph.Delta) {
 }
 
 func writeReports(snap graph.Delta, label string, multi bool, jsonOut, mdOut, csvOut, sarifOut, htmlOut string) {
+	snap = i18n.Delta(lang, snap)
 	write := func(path string, data []byte, err error, kind string) {
 		path = outPath(path, label, multi)
 		if path == "" {
 			return
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, kind+" экспорт:", err)
+			fmt.Fprintln(os.Stderr, kind+tr(" экспорт:"), err)
 			return
 		}
 		if err := os.WriteFile(path, data, 0o644); err != nil {
-			fmt.Fprintln(os.Stderr, kind+" запись:", err)
+			fmt.Fprintln(os.Stderr, kind+tr(" запись:"), err)
 			return
 		}
 		fmt.Printf("%s → %s\n", kind, path)
@@ -324,10 +340,10 @@ func writeReports(snap graph.Delta, label string, multi bool, jsonOut, mdOut, cs
 		write(jsonOut, data, err, "JSON")
 	}
 	if mdOut != "" {
-		write(mdOut, []byte(report.Markdown(snap, label)), nil, "Markdown")
+		write(mdOut, []byte(report.Markdown(snap, label, lang)), nil, "Markdown")
 	}
 	if csvOut != "" {
-		data, err := report.CSV(snap)
+		data, err := report.CSV(snap, lang)
 		write(csvOut, data, err, "CSV")
 	}
 	if sarifOut != "" {
@@ -335,6 +351,6 @@ func writeReports(snap graph.Delta, label string, multi bool, jsonOut, mdOut, cs
 		write(sarifOut, data, err, "SARIF")
 	}
 	if htmlOut != "" {
-		write(htmlOut, []byte(report.HTML(snap, label)), nil, "HTML")
+		write(htmlOut, []byte(report.HTML(snap, label, lang)), nil, "HTML")
 	}
 }

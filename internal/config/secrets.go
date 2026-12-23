@@ -11,7 +11,7 @@ const MaskPrefix = "••••"
 func (c *Config) secrets() []*string {
 	return []*string{
 		&c.SecurityTrailsKey, &c.VirusTotalKey, &c.NVDKey, &c.ShodanKey,
-		&c.CensysID, &c.CensysSecret, &c.HIBPKey, &c.GitHubToken, &c.URLScanKey, &c.OTXKey,
+		&c.CensysID, &c.CensysSecret, &c.HIBPKey, &c.GitHubToken, &c.URLScanKey, &c.OTXKey, &c.AIKey,
 		&c.TelegramToken, &c.WebhookURL,
 	}
 }

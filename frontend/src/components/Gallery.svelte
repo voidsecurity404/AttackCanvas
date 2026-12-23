@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { tr } from "../lib/lang";
   import { app } from "../lib/state.svelte";
   import { screenshotURL } from "../lib/api";
+  import { showNode } from "../lib/actions";
   import type { graph } from "../lib/models";
 
   const shots = $derived.by<graph.Node[]>(() => {
@@ -8,15 +10,13 @@
     return (app.view ? app.view.allNodes() : []).filter((n) => typeof n.props?.screenshot === "string");
   });
   function open(n: graph.Node) {
-    app.mode = "graph";
-    queueMicrotask(() => (app.selected = app.view?.focusNode(n.id) ?? n));
+    showNode(n.id);
   }
 </script>
 
 <div class="gallery">
   {#if shots.length === 0}
-    <p class="muted center">Скриншотов нет. Они снимаются только при <b>активном</b> сканировании (галочка «Активное сканирование») —
-      нужны включённая настройка «Скриншоты живых веб-хостов» и установленный Chromium или Firefox.</p>
+    <p class="muted center">{tr("Скриншотов нет. Они снимаются только при")} <b>{tr("активном")}</b> {tr("сканировании — нужны включённая настройка «Скриншоты живых веб-хостов» и установленный Chromium или Firefox.")}</p>
   {:else}
     <div class="shots-grid">
       {#each shots as n (n.id)}

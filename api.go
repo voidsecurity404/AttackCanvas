@@ -18,6 +18,7 @@ import (
 	"osint-forge/internal/config"
 	"osint-forge/internal/graph"
 	"osint-forge/internal/history"
+	"osint-forge/internal/i18n"
 	"osint-forge/internal/notes"
 	"osint-forge/internal/notify"
 	"osint-forge/internal/report"
@@ -43,11 +44,12 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 			Consent    bool     `json:"consent"`
 			ExtraScope []string `json:"extraScope"` // per-scan scope: domains, CIDRs, "!exclusions"
 			Project    string   `json:"project"`
+			Profile    string   `json:"profile"`
 		}
 		if !readJSON(w, r, &req) {
 			return
 		}
-		if err := a.startScan(ScanRequest{Target: req.Target, Consent: req.Consent, ExtraScope: req.ExtraScope, Project: req.Project}); err != nil {
+		if err := a.startScan(ScanRequest{Target: req.Target, Consent: req.Consent, ExtraScope: req.ExtraScope, Project: req.Project, Profile: req.Profile}); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
@@ -153,20 +155,38 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 	})
 	mux.HandleFunc("PUT /api/notes", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Target string   `json:"target"`
-			Node   string   `json:"node"`
-			Tags   []string `json:"tags"`
-			Text   string   `json:"text"`
+			Target string    `json:"target"`
+			Node   string    `json:"node"`
+			Tags   *[]string `json:"tags"` // absent fields keep their stored value
+			Text   *string   `json:"text"`
+			Status *string   `json:"status"`
 		}
 		if !readJSON(w, r, &req) {
 			return
 		}
-		n, err := notes.Set(a.labelFor(req.Target), req.Node, notes.Note{Tags: req.Tags, Text: req.Text})
+		out, err := notes.Update(a.labelFor(req.Target), []string{req.Node}, notes.Patch{Tags: req.Tags, Text: req.Text, Status: req.Status})
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, n)
+		writeJSON(w, out[req.Node])
+	})
+	mux.HandleFunc("POST /api/notes/bulk", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Target string   `json:"target"`
+			Nodes  []string `json:"nodes"`
+			AddTag string   `json:"addTag"`
+			Status *string  `json:"status"`
+		}
+		if !readJSON(w, r, &req) {
+			return
+		}
+		out, err := notes.Update(a.labelFor(req.Target), req.Nodes, notes.Patch{AddTag: req.AddTag, Status: req.Status})
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, out)
 	})
 
 	// --- continuous monitoring ---
@@ -215,7 +235,7 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
-		if err := notify.Send(ctx, nc, "✅ Тестовое сообщение osint-forge — уведомления работают."); err != nil {
+		if err := notify.Send(ctx, nc, i18n.Text(cfg.Language, "✅ Тестовое сообщение osint-forge — уведомления работают.")); err != nil {
 			writeErr(w, http.StatusBadGateway, err)
 			return
 		}
@@ -242,6 +262,8 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 		writeJSON(w, ranked)
 	})
 
+	a.registerInsightRoutes(mux)
+
 	mux.HandleFunc("GET /api/screenshot", a.handleScreenshot)
 	mux.HandleFunc("POST /api/screenshot", a.handleCapture)
 	mux.HandleFunc("GET /api/export/{format}", a.handleExport)
@@ -258,7 +280,7 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 		files.ServeHTTP(w, r)
 	})
 
-	return guard(mux, opts)
+	return withLang(guard(mux, opts))
 }
 
 // handleEvents streams scan:delta / scan:log / scan:progress as SSE.
@@ -275,6 +297,7 @@ func (a *App) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	ch := a.hub.Subscribe()
 	defer a.hub.Unsubscribe(ch)
+	lang := requestLang(r)
 
 	fmt.Fprint(w, "retry: 1500\n: connected\n\n")
 	fl.Flush()
@@ -292,7 +315,7 @@ func (a *App) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return // dropped as too slow; browser reconnects + resyncs
 			}
-			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", msg.event, msg.data)
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", msg.event, i18n.JSON(lang, msg.data))
 			// Drain whatever else is queued before flushing (batch writes).
 		drain:
 			for n := 0; n < 256; n++ {
@@ -302,7 +325,7 @@ func (a *App) handleEvents(w http.ResponseWriter, r *http.Request) {
 						fl.Flush()
 						return
 					}
-					fmt.Fprintf(w, "event: %s\ndata: %s\n\n", m.event, m.data)
+					fmt.Fprintf(w, "event: %s\ndata: %s\n\n", m.event, i18n.JSON(lang, m.data))
 				default:
 					break drain
 				}
@@ -338,7 +361,8 @@ func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	g := a.g
 	a.mu.Unlock()
-	snap := a.annotated(g.Snapshot())
+	lang := requestLang(r)
+	snap := i18n.Delta(lang, a.annotated(g.Snapshot()))
 
 	var (
 		data  []byte
@@ -351,13 +375,13 @@ func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
 		data, err = report.JSON(snap)
 		name, ctype = "osint-forge-report.json", "application/json"
 	case "html":
-		data = []byte(report.HTML(snap, target))
+		data = []byte(report.HTML(snap, target, lang))
 		name, ctype = "osint-forge-report.html", "text/html; charset=utf-8"
 	case "md":
-		data = []byte(report.Markdown(snap, target))
+		data = []byte(report.Markdown(snap, target, lang))
 		name, ctype = "osint-forge-report.md", "text/markdown; charset=utf-8"
 	case "csv":
-		data, err = report.CSV(snap)
+		data, err = report.CSV(snap, lang)
 		name, ctype = "osint-forge-report.csv", "text/csv; charset=utf-8"
 	case "sarif":
 		data, err = report.SARIF(snap, target)
@@ -365,7 +389,7 @@ func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
 	case "pdf":
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
-		data, err = scan.PrintPDF(ctx, []byte(report.HTML(snap, target)))
+		data, err = scan.PrintPDF(ctx, []byte(report.HTML(snap, target, lang)))
 		if errors.Is(err, scan.ErrNoPDFBrowser) {
 			writeErr(w, http.StatusNotImplemented, err)
 			return
@@ -465,6 +489,10 @@ func (a *App) handleProxyReplay(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	cfg, g, sc, scopeSet, running := a.cfg, a.g, a.scope, a.scopeSet, a.running
 	a.mu.Unlock()
+	if a.isDemo() {
+		writeErr(w, http.StatusConflict, errDemo)
+		return
+	}
 	if running {
 		writeErr(w, http.StatusConflict, fmt.Errorf("дождитесь окончания сканирования"))
 		return

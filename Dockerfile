@@ -21,7 +21,11 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates nmap nmap-scripts chromium font-noto \
- && adduser -D -h /home/forge forge
+ && adduser -D -h /home/forge forge \
+ # Volumes take the owner of the folder they cover: created by VOLUME alone it
+ # would be root, and neither settings nor Chromium's profile could be written.
+ && install -d -o forge -g forge /home/forge/.config /home/forge/.config/osint-forge \
+      /home/forge/.cache /home/forge/.cache/osint-forge
 COPY --from=build /out/ /usr/local/bin/
 USER forge
 # Chromium's sandbox needs user namespaces, which most container runtimes deny.

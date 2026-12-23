@@ -1,5 +1,7 @@
 // Browser client for the osint-forge Go web server. It keeps the same function
 // names the Wails bindings had, so App.svelte barely changed.
+import { lang, tr } from "./lang";
+import { isStatic, staticExport, staticRequest } from "./staticDemo";
 import type { config, core, graph, history, scan } from "./models";
 
 /** An API error carrying the HTTP status (e.g. 409 = needs an explicit click). */
@@ -10,9 +12,16 @@ export class ApiError extends Error {
 }
 
 async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  if (isStatic) {
+    try {
+      return (await staticRequest(method, path, body)) as T;
+    } catch (e) {
+      throw new ApiError(e instanceof Error ? e.message : String(e), 409);
+    }
+  }
   const res = await fetch(path, {
     method,
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers: { "X-Osint-Lang": lang, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
   });
@@ -30,8 +39,9 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
 const q = (v: string) => encodeURIComponent(v);
 
 export const ParseTarget = (raw: string) => req<core.Target>("GET", `/api/parse?target=${q(raw)}`);
-export const StartScan = (target: string, consent: boolean) =>
-  req<void>("POST", "/api/scan", { target, consent });
+export type Profile = "quick" | "standard" | "full";
+export const StartScan = (target: string, consent: boolean, profile: Profile = "standard") =>
+  req<void>("POST", "/api/scan", { target, consent, profile });
 export const CancelScan = () => req<void>("POST", "/api/cancel", {});
 export const Snapshot = () => req<graph.Delta>("GET", "/api/snapshot");
 export const Status = () => req<{ running: boolean; target: string }>("GET", "/api/status");
@@ -66,7 +76,7 @@ export function OpenURL(url: string) {
 // Exports are plain browser downloads.
 export type ExportFormat = "json" | "html" | "md" | "csv" | "sarif" | "obsidian" | "urls" | "pdf";
 export async function Export(format: ExportFormat, target = ""): Promise<string> {
-  const res = await fetch(`/api/export/${format}?target=${q(target)}`);
+  const res = isStatic ? await staticExport(format) : await fetch(`/api/export/${format}?target=${q(target)}&lang=${lang}`);
   if (!res.ok) {
     let msg = res.statusText;
     try {
@@ -84,7 +94,7 @@ export async function Export(format: ExportFormat, target = ""): Promise<string>
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  return `${name} скачан`;
+  return tr("{0} скачан", name);
 }
 
 // --- Server-Sent Events (replaces Wails EventsOn) ---
@@ -96,8 +106,8 @@ let reconnectHandlers = new Set<() => void>();
 let opened = false;
 
 function ensureStream() {
-  if (es) return;
-  es = new EventSource("/api/events");
+  if (es || isStatic) return;
+  es = new EventSource(`/api/events?lang=${lang}`);
   es.onopen = () => {
     // After a reconnect, events may have been missed: let the UI resync.
     if (opened) reconnectHandlers.forEach((f) => f());
@@ -148,16 +158,51 @@ export interface SourceTiming {
 export const Timings = () => req<SourceTiming[]>("GET", "/api/timings");
 
 // --- pentester notes / tags ---
-export interface Note { tags?: string[]; text?: string; updated?: string }
-export const TAGS: { key: string; label: string; icon: string }[] = [
-  { key: "vuln", label: "Уязвимо", icon: "🐞" },
-  { key: "checked", label: "Проверено", icon: "✔" },
-  { key: "interesting", label: "Интересно", icon: "⭐" },
-  { key: "fp", label: "Ложное", icon: "✖" },
+export interface Note { tags?: string[]; text?: string; status?: string; updated?: string }
+export const TAGS: { key: string; label: string; icon: "bug" | "check" | "star" | "close" }[] = [
+  { key: "vuln", label: tr("Уязвимо"), icon: "bug" },
+  { key: "checked", label: tr("Проверено"), icon: "check" },
+  { key: "interesting", label: tr("Интересно"), icon: "star" },
+  { key: "fp", label: tr("Ложное"), icon: "close" },
 ];
 export const NotesLoad = (target: string) => req<Record<string, Note>>("GET", `/api/notes?target=${q(target)}`);
 export const NoteSave = (target: string, node: string, tags: string[], text: string) =>
   req<Note>("PUT", "/api/notes", { target, node, tags, text });
+/** Change only the workflow status of a finding ("" = back to new). */
+export const StatusSave = (target: string, node: string, status: string) =>
+  req<Note>("PUT", "/api/notes", { target, node, status });
+/** Add one tag to many nodes: all of them change or none does. */
+export const NotesBulk = (target: string, nodes: string[], addTag: string) =>
+  req<Record<string, Note>>("POST", "/api/notes/bulk", { target, nodes, addTag });
+
+/** Language of notifications, which the server sends on its own. */
+export const LanguageSave = (l: string) => req<void>("PUT", "/api/language", { lang: l });
+
+// --- optional AI summary ------------------------------------------------------
+export interface AIPreview { provider: string; model: string; destination: string; brief: string; digest: string }
+/** Exactly what would be sent. Sends nothing. */
+export const AIPreviewGet = () => req<AIPreview>("GET", "/api/ai");
+export const AISummarize = (p: AIPreview) =>
+  req<{ text: string }>("POST", "/api/ai", { digest: p.digest, destination: p.destination, model: p.model });
+
+// --- overview, findings, attack path, demo ---
+export interface Step { id: string; type: string; label: string; rel?: string }
+export interface Finding {
+  id: string; label: string; kind: "finding" | "cve"; severity: string; description?: string; evidence?: string;
+  url?: string; cvss?: number; kev?: boolean; epss?: number;
+  status: "new" | "confirmed" | "fixed" | "accepted" | "reopened" | "fp"; note?: string;
+  guide: { cwe?: string; owasp?: string; fix?: string }; path: Step[] | null;
+}
+export interface OverviewData {
+  target: string; demo: boolean; score: number; level: string; severities: Record<string, number>; kev: number;
+  open: number; closed: number; kinds: Record<string, number>; top: Finding[];
+  hosts: { id: string; host: string; score: number; level: string }[]; partial: boolean; scannedAt: number;
+  change?: { previous: string; added: number; removed: number };
+}
+export const OverviewGet = () => req<OverviewData>("GET", "/api/overview");
+export const FindingsGet = () => req<Finding[]>("GET", "/api/findings");
+export const PathGet = (id: string) => req<Step[] | null>("GET", `/api/path?id=${q(id)}`);
+export const DemoOpen = () => req<graph.Delta>("POST", "/api/demo", {});
 
 // --- continuous monitoring ---
 /** Which changes of a watched target trigger an alert (empty = everything). */

@@ -9,19 +9,23 @@ import (
 	"time"
 
 	"osint-forge/internal/graph"
+	"osint-forge/internal/i18n"
+	"osint-forge/internal/insight"
+	"osint-forge/internal/kb"
 	"osint-forge/internal/risk"
 )
 
 // Markdown renders the scan as a Markdown report (for wikis, tickets, PRs).
-func Markdown(d graph.Delta, target string) string {
+func Markdown(d graph.Delta, target, lang string) string {
+	tr := i18n.For(lang)
 	byType := groupByType(d)
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Отчёт osint-forge — %s\n\n", target)
-	fmt.Fprintf(&b, "_%s · узлов: %d, связей: %d_\n\n", time.Now().Format("2006-01-02 15:04"), len(d.Nodes), len(d.Edges))
+	fmt.Fprintf(&b, "# %s\n\n", fmt.Sprintf(tr("Отчёт osint-forge — %s"), target))
+	fmt.Fprintf(&b, "_%s · %s_\n\n", time.Now().Format("2006-01-02 15:04"), fmt.Sprintf(tr("узлов: %d, связей: %d"), len(d.Nodes), len(d.Edges)))
 
-	b.WriteString("## Сводка\n\n| Тип | Количество |\n|---|---|\n")
+	b.WriteString(mdHead(tr, "Сводка", "Тип", "Количество"))
 	for _, t := range []graph.NodeType{graph.NodeSubdomain, graph.NodeIP, graph.NodePort, graph.NodeService, graph.NodeCVE, graph.NodeFinding, graph.NodeURL} {
-		fmt.Fprintf(&b, "| %s | %d |\n", typeNameRU(t), len(byType[t]))
+		fmt.Fprintf(&b, "| %s | %d |\n", tr(typeNameRU(t)), len(byType[t]))
 	}
 	b.WriteString("\n")
 
@@ -29,7 +33,7 @@ func Markdown(d graph.Delta, target string) string {
 		if len(ranked) > 10 {
 			ranked = ranked[:10]
 		}
-		b.WriteString("## Приоритеты: самые рискованные хосты\n\n| Риск | Хост | Крит/выс/сред/низ | KEV | Главные проблемы |\n|---|---|---|---|---|\n")
+		b.WriteString(mdHead(tr, "Приоритеты: самые рискованные хосты", "Риск", "Хост", "Крит/выс/сред/низ", "KEV", "Главные проблемы"))
 		for _, h := range ranked {
 			var top []string
 			for i, is := range h.Issues {
@@ -42,44 +46,63 @@ func Markdown(d graph.Delta, target string) string {
 			if h.KEV > 0 {
 				kev = fmt.Sprintf("⚠️ %d", h.KEV)
 			}
-			fmt.Fprintf(&b, "| %d (%s) | %s | %d/%d/%d/%d | %s | %s |\n", h.Score, sevNameRU(h.Level), mdCell(h.Host),
+			fmt.Fprintf(&b, "| %d (%s) | %s | %d/%d/%d/%d | %s | %s |\n", h.Score, tr(sevNameRU(h.Level)), mdCell(h.Host),
 				h.Critical, h.High, h.Medium, h.Low, kev, mdCell(strings.Join(top, "; ")))
 		}
 		b.WriteString("\n")
 	}
 
-	if f := byType[graph.NodeFinding]; len(f) > 0 {
-		sortBySeverity(f, func(n *graph.Node) string { s, _ := n.Props["severity"].(string); return s })
-		b.WriteString("## Находки\n\n| Серьёзность | Название | Описание |\n|---|---|---|\n")
-		for _, n := range f {
-			sev, _ := n.Props["severity"].(string)
-			desc, _ := n.Props["description"].(string)
-			fmt.Fprintf(&b, "| %s | %s | %s |\n", sevNameRU(sev), mdCell(n.Label), mdCell(desc))
+	var findings, cves []insight.Finding
+	for _, f := range insight.Findings(d) {
+		if f.Kind == "cve" {
+			cves = append(cves, f)
+		} else {
+			findings = append(findings, f)
 		}
-		b.WriteString("\n")
+	}
+	if len(findings) > 0 {
+		b.WriteString("## " + tr("Находки") + "\n\n")
+		for _, f := range findings {
+			fmt.Fprintf(&b, "### [%s] %s\n\n", tr(sevNameRU(f.Severity)), mdCell(f.Label))
+			line := func(name, v string) {
+				if v != "" {
+					fmt.Fprintf(&b, "- **%s:** %s\n", tr(name), mdCell(v))
+				}
+			}
+			line("Статус", tr(statusNameRU(f.Status)))
+			line("Описание", f.Description)
+			line("Путь", pathText(f.Path))
+			line("Как исправить", tr(f.Guide.Fix))
+			if refs := references(f); refs != "" {
+				b.WriteString("- " + refs + "\n")
+			}
+			if f.Evidence != "" {
+				fmt.Fprintf(&b, "\n%s:\n\n%s\n", tr("Доказательство"), mdFence(f.Evidence))
+			}
+			b.WriteString("\n")
+		}
 	}
 
-	if cves := byType[graph.NodeCVE]; len(cves) > 0 {
-		sortBySeverity(cves, func(n *graph.Node) string { s, _ := n.Props["severity"].(string); return s })
-		b.WriteString("## Уязвимости CVE\n\n| CVE | Серьёзность | CVSS | EPSS | KEV |\n|---|---|---|---|---|\n")
-		for _, n := range cves {
-			sev, _ := n.Props["severity"].(string)
-			score := scoreString(n.Props)
-			epss := ""
-			if e, ok := n.Props["epss"].(float64); ok {
-				epss = fmt.Sprintf("%.1f%%", e*100)
+	if len(cves) > 0 {
+		b.WriteString(mdHead(tr, "Уязвимости CVE", "CVE", "Серьёзность", "CVSS", "EPSS", "KEV", "Статус"))
+		for _, f := range cves {
+			epss, kev, score := "", "", ""
+			if f.EPSS > 0 {
+				epss = fmt.Sprintf("%.1f%%", f.EPSS*100)
 			}
-			kev := ""
-			if ke, _ := n.Props["known_exploited"].(bool); ke {
+			if f.KEV {
 				kev = "⚠️"
 			}
-			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", n.Label, sevNameRU(sev), score, epss, kev)
+			if f.CVSS > 0 {
+				score = fmt.Sprintf("%.1f", f.CVSS)
+			}
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", mdCell(f.Label), tr(sevNameRU(f.Severity)), score, epss, kev, tr(statusNameRU(f.Status)))
 		}
 		b.WriteString("\n")
 	}
 
 	if noted := notedNodes(d); len(noted) > 0 {
-		b.WriteString("## Заметки пентестера\n\n| Элемент | Теги | Заметка |\n|---|---|---|\n")
+		b.WriteString(mdHead(tr, "Заметки пентестера", "Элемент", "Теги", "Заметка"))
 		for _, n := range noted {
 			tags, _ := n.Props["pentester_tags"].(string)
 			note, _ := n.Props["pentester_note"].(string)
@@ -88,9 +111,29 @@ func Markdown(d graph.Delta, target string) string {
 		b.WriteString("\n")
 	}
 
-	writeMDList(&b, "Поддомены", byType[graph.NodeSubdomain])
-	writeMDList(&b, "IP-адреса", byType[graph.NodeIP])
+	writeMDList(&b, tr("Поддомены"), byType[graph.NodeSubdomain])
+	writeMDList(&b, tr("Внешние хосты"), byType[graph.KindExternal])
+	writeMDList(&b, tr("IP-адреса"), byType[graph.NodeIP])
 	return b.String()
+}
+
+// mdHead opens a section with a table header.
+func mdHead(tr func(string) string, title string, cols ...string) string {
+	line, rule := "|", "|"
+	for _, c := range cols {
+		line += " " + tr(c) + " |"
+		rule += "---|"
+	}
+	return "## " + tr(title) + "\n\n" + line + "\n" + rule + "\n"
+}
+
+// mdFence wraps text in a code block that the text itself cannot close.
+func mdFence(s string) string {
+	fence := "```"
+	for strings.Contains(s, fence) {
+		fence += "`"
+	}
+	return fence + "\n" + s + "\n" + fence
 }
 
 func writeMDList(b *strings.Builder, title string, nodes []*graph.Node) {
@@ -106,35 +149,44 @@ func writeMDList(b *strings.Builder, title string, nodes []*graph.Node) {
 }
 
 // CSV returns a flat findings+CVE CSV, one row per security-relevant item.
-func CSV(d graph.Delta) ([]byte, error) {
+func CSV(d graph.Delta, lang string) ([]byte, error) {
 	var sb strings.Builder
 	w := csv.NewWriter(&sb)
-	_ = w.Write([]string{"type", "severity", "id", "title", "cvss", "epss", "kev", "detail"})
-	for _, n := range d.Nodes {
-		switch n.Type {
-		case graph.NodeFinding:
-			sev, _ := n.Props["severity"].(string)
-			desc, _ := n.Props["description"].(string)
-			_ = w.Write([]string{"finding", sev, n.ID, n.Label, "", "", "", desc})
-		case graph.NodeCVE:
-			sev, _ := n.Props["severity"].(string)
-			summary, _ := n.Props["summary"].(string)
-			epss := ""
-			if e, ok := n.Props["epss"].(float64); ok {
-				epss = fmt.Sprintf("%.4f", e)
-			}
-			kev := ""
-			if ke, _ := n.Props["known_exploited"].(bool); ke {
-				kev = "true"
-			}
-			_ = w.Write([]string{"cve", strings.ToLower(sev), n.Label, n.Label, scoreString(n.Props), epss, kev, summary})
+	_ = w.Write([]string{"type", "severity", "id", "title", "cvss", "epss", "kev", "detail", "status", "cwe", "fix"})
+	for _, f := range insight.Findings(d) {
+		epss, kev, score, id := "", "", "", f.ID
+		if f.EPSS > 0 {
+			epss = fmt.Sprintf("%.4f", f.EPSS)
 		}
+		if f.KEV {
+			kev = "true"
+		}
+		if f.CVSS > 0 {
+			score = fmt.Sprintf("%.1f", f.CVSS)
+		}
+		if f.Kind == "cve" {
+			id = f.Label
+		}
+		row := []string{f.Kind, f.Severity, id, f.Label, score, epss, kev, f.Description, f.Status, f.Guide.CWE, i18n.Text(lang, f.Guide.Fix)}
+		for i := range row {
+			row[i] = csvSafe(row[i])
+		}
+		_ = w.Write(row)
 	}
 	w.Flush()
 	if err := w.Error(); err != nil {
 		return nil, err
 	}
 	return []byte(sb.String()), nil
+}
+
+// csvSafe defuses spreadsheet formulas: titles come from scanned hosts, and a
+// cell starting with = + - @ would be executed when the file is opened.
+func csvSafe(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
 }
 
 // scoreString formats a CVSS score prop, or "" when there is none (Shodan
@@ -148,20 +200,6 @@ func scoreString(props map[string]any) string {
 		return ""
 	}
 	return fmt.Sprint(v)
-}
-
-// findingKind is the stable kind of a finding id: "finding:spf-missing:x.com"
-// → "spf-missing"; template/nuclei/js-secret findings keep their sub-kind
-// ("check/adminer"), so each SARIF rule describes one kind of issue.
-func findingKind(id string) string {
-	parts := strings.SplitN(strings.TrimPrefix(id, "finding:"), ":", 3)
-	switch {
-	case len(parts) >= 2 && (parts[0] == "check" || parts[0] == "nuclei" || parts[0] == "js-secret"):
-		return parts[0] + "/" + parts[1]
-	case parts[0] != "":
-		return parts[0]
-	}
-	return "finding"
 }
 
 // affected returns, for every finding/CVE node, a location string for the
@@ -243,7 +281,7 @@ func SARIF(d graph.Delta, target string) ([]byte, error) {
 		case graph.NodeFinding:
 			sev, _ := n.Props["severity"].(string)
 			desc, _ := n.Props["description"].(string)
-			add(findingKind(n.ID), n.Label, sarifLevel(sev), n.Label+": "+desc, n.ID, nil)
+			add(kb.Kind(n.ID), n.Label, sarifLevel(sev), n.Label+": "+desc, n.ID, nil)
 		case graph.NodeCVE:
 			sev, _ := n.Props["severity"].(string)
 			summary, _ := n.Props["summary"].(string)
@@ -293,15 +331,9 @@ func sarifLevel(sev string) string {
 func groupByType(d graph.Delta) map[graph.NodeType][]*graph.Node {
 	m := map[graph.NodeType][]*graph.Node{}
 	for _, n := range d.Nodes {
-		m[n.Type] = append(m[n.Type], n)
+		m[n.Kind()] = append(m[n.Kind()], n)
 	}
 	return m
-}
-
-func sortBySeverity(nodes []*graph.Node, sev func(*graph.Node) string) {
-	sort.SliceStable(nodes, func(i, j int) bool {
-		return sevRank[strings.ToLower(sev(nodes[i]))] < sevRank[strings.ToLower(sev(nodes[j]))]
-	})
 }
 
 // mdCell makes a string safe for a single Markdown table cell.

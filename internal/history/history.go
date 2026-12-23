@@ -392,7 +392,12 @@ func Latest() (target string, d graph.Delta, ok bool) {
 	if err != nil || len(ts) == 0 {
 		return "", graph.Delta{}, false
 	}
-	dir, err := dirFor(ts[0].Target, false)
+	return LatestOf(ts[0].Target)
+}
+
+// LatestOf returns the newest stored scan of one target.
+func LatestOf(target string) (label string, d graph.Delta, ok bool) {
+	dir, err := dirFor(target, false)
 	if err != nil {
 		return "", graph.Delta{}, false
 	}
@@ -400,11 +405,11 @@ func Latest() (target string, d graph.Delta, ok bool) {
 	if len(ids) == 0 {
 		return "", graph.Delta{}, false
 	}
-	d, err = Load(ts[0].Target, ids[len(ids)-1])
+	d, err = Load(target, ids[len(ids)-1])
 	if err != nil {
 		return "", graph.Delta{}, false
 	}
-	return ts[0].Target, d, true
+	return target, d, true
 }
 
 // Delete removes one stored scan.
