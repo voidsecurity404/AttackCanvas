@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
 )
 
 func n(id, typ string, props map[string]any) *graph.Node {

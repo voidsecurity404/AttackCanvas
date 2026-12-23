@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"osint-forge/internal/demo"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
-	"osint-forge/internal/insight"
+	"attackcanvas/internal/demo"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
+	"attackcanvas/internal/insight"
 )
 
 // Overview is the start page: the scan in one screen plus what changed.

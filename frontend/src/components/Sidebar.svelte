@@ -28,7 +28,7 @@
 </script>
 
 <nav class="sidebar" aria-label={tr("Разделы")}>
-  <div class="brand"><Icon name="logo" size={20} /><span>osint-forge</span></div>
+  <div class="brand"><Icon name="logo" size={20} /><span>AttackCanvas</span></div>
   <div class="side-group">
     {#each VIEWS as v, i}
       <button class="side-item" class:on={app.mode === v.mode} aria-current={app.mode === v.mode ? "page" : undefined}

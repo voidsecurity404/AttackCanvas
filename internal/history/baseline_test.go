@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 func scanOf(partial bool, ids ...string) graph.Delta {

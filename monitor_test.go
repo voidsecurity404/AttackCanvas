@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
 )
 
 func TestMonitorAddListRemove(t *testing.T) {

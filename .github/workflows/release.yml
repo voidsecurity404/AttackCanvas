@@ -40,10 +40,10 @@ jobs:
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
             os=${target%/*}; arch=${target#*/}
             ext=""; [ "$os" = windows ] && ext=".exe"
-            name="osint-forge_${VERSION}_${os}_${arch}"
+            name="attackcanvas_${VERSION}_${os}_${arch}"
             mkdir -p "build/$name"
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X main.version=${VERSION}" -o "build/$name/osint-forge$ext" .
+              -ldflags "-s -w -X main.version=${VERSION}" -o "build/$name/attackcanvas$ext" .
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
               -ldflags "-s -w -X main.version=${VERSION}" -o "build/$name/reconcli$ext" ./cmd/reconcli
             cp README.md README.ru.md LICENSE "build/$name/"

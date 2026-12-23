@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 // LogLevel classifies pipeline log lines surfaced in the UI.

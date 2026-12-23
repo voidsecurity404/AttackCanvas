@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 func TestEvaluateGate(t *testing.T) {

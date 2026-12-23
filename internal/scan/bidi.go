@@ -340,11 +340,11 @@ user_pref("extensions.update.enabled", false);
 user_pref("media.autoplay.default", 5);
 `
 
-// removeStaleProfiles deletes throwaway profiles left by an osint-forge that
+// removeStaleProfiles deletes throwaway profiles left by an AttackCanvas that
 // was killed (kill -9 / crash skip the cleanup). Each profile records its
 // owner's pid; profiles of a still-running instance are kept.
 func removeStaleProfiles() {
-	dirs, _ := filepath.Glob(filepath.Join(os.TempDir(), "osint-forge-bidi-*"))
+	dirs, _ := filepath.Glob(filepath.Join(os.TempDir(), "attackcanvas-bidi-*"))
 	for _, d := range dirs {
 		b, err := os.ReadFile(filepath.Join(d, ".owner"))
 		if err != nil {
@@ -359,7 +359,7 @@ func removeStaleProfiles() {
 
 func launchFirefoxBidi(ctx context.Context, path string) (*bidiProc, error) {
 	removeStaleProfiles()
-	profile, err := os.MkdirTemp("", "osint-forge-bidi-*")
+	profile, err := os.MkdirTemp("", "attackcanvas-bidi-*")
 	if err != nil {
 		return nil, err
 	}

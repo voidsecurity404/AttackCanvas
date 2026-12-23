@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
 )
 
 func snap(ids ...string) graph.Delta {

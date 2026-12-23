@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 func TestSetLoadAnnotate(t *testing.T) {

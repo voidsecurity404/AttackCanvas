@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 // URLList returns every http(s) URL in the graph, one per line, sorted — the

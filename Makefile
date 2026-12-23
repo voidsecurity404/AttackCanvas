@@ -1,4 +1,4 @@
-# osint-forge — build & test
+# AttackCanvas — build & test
 #
 # The app is a Go web server (default http://127.0.0.1:8081) with the Svelte
 # UI embedded. Needs Go + Node/npm to build; no GUI/system libraries.
@@ -47,11 +47,11 @@ $(DIST):
 
 ## web: build the web server binary (UI embedded)
 web: frontend
-	$(GO) build -o build/bin/osint-forge .
+	$(GO) build -o build/bin/attackcanvas .
 
 ## run: build and start the web UI on :8081
 run: web
-	./build/bin/osint-forge
+	./build/bin/attackcanvas
 
 ## build: build everything
 build: cli web

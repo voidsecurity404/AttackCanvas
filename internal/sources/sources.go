@@ -3,11 +3,11 @@
 package sources
 
 import (
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/cve"
-	"osint-forge/internal/recon"
-	"osint-forge/internal/scan"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/cve"
+	"attackcanvas/internal/recon"
+	"attackcanvas/internal/scan"
 )
 
 // Build returns every source for a scan. Active probing (nmap, portscan, http…)

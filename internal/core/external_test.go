@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 // The NS/MX servers of a domain belong to other organisations. They used to be

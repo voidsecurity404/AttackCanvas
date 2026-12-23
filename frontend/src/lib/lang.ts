@@ -9,7 +9,19 @@ export type Lang = "ru" | "en";
 export const LANGS: Lang[] = ["en", "ru"];
 /** Each language in its own words, whatever the UI language is. */
 export const LANG_NAME: Record<Lang, string> = { en: "English", ru: "Русский" };
-const KEY = "osint-forge.lang";
+const KEY = "lang";
+
+/** What this browser stored. The program was called osint-forge before: a value
+ *  saved under that name moves to the new one. May throw when storage is off. */
+export function readStored(key: string): string | null {
+  const now = "attackcanvas." + key, before = "osint-forge." + key;
+  const old = localStorage.getItem(before);
+  if (old !== null) {
+    if (localStorage.getItem(now) === null) localStorage.setItem(now, old);
+    localStorage.removeItem(before);
+  }
+  return localStorage.getItem(now);
+}
 
 /** Stored choice, else the browser's language (Russian only for ru-*). */
 export function detectLang(stored: string | null, browser: string | undefined): Lang {
@@ -19,7 +31,7 @@ export function detectLang(stored: string | null, browser: string | undefined): 
 
 function read(): Lang {
   try {
-    return detectLang(localStorage.getItem(KEY), navigator.language);
+    return detectLang(readStored(KEY), navigator.language);
   } catch {
     return "ru"; // no browser (unit tests) or storage disabled
   }
@@ -34,7 +46,7 @@ export function setLang(l: Lang) {
 
 export function storeLang(l: Lang) {
   try {
-    localStorage.setItem(KEY, l);
+    localStorage.setItem("attackcanvas." + KEY, l);
   } catch {
     /* private mode: the choice lasts until the reload */
   }

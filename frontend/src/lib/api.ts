@@ -1,4 +1,4 @@
-// Browser client for the osint-forge Go web server. It keeps the same function
+// Browser client for the AttackCanvas Go web server. It keeps the same function
 // names the Wails bindings had, so App.svelte barely changed.
 import { lang, tr } from "./lang";
 import { isStatic, staticExport, staticRequest } from "./staticDemo";
@@ -21,7 +21,7 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
   }
   const res = await fetch(path, {
     method,
-    headers: { "X-Osint-Lang": lang, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    headers: { "X-AttackCanvas-Lang": lang, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
   });
@@ -86,7 +86,7 @@ export async function Export(format: ExportFormat, target = ""): Promise<string>
   }
   const blob = await res.blob();
   const cd = res.headers.get("Content-Disposition") || "";
-  const name = /filename="([^"]+)"/.exec(cd)?.[1] || `osint-forge.${format}`;
+  const name = /filename="([^"]+)"/.exec(cd)?.[1] || `attackcanvas.${format}`;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;

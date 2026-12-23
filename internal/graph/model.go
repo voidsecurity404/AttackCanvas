@@ -1,4 +1,4 @@
-// Package graph defines the central data model of osint-forge: a graph of
+// Package graph defines the central data model of AttackCanvas: a graph of
 // discovered entities (nodes) connected by relationships (edges). Every piece
 // of information a scan finds becomes one or more nodes plus the edges that
 // link it to what it was discovered from. The frontend draws it as a canvas.

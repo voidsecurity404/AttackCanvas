@@ -72,6 +72,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t osint-forge:ci .
+        run: docker build -t attackcanvas:ci .
       - name: Smoke test (token, settings, history folder, nmap, PDF)
-        run: .github/scripts/docker-smoke.sh osint-forge:ci
+        run: .github/scripts/docker-smoke.sh attackcanvas:ci

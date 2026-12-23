@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 type progressRecorder struct {

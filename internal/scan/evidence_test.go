@@ -10,9 +10,9 @@ import (
 
 	"github.com/hdm/jarm-go"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 func TestHTTPEvidenceNeverShowsCookies(t *testing.T) {

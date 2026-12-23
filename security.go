@@ -26,7 +26,7 @@ type accessOpts struct {
 	AnyHost    bool            // skip the Host check (token-protected network mode)
 }
 
-const tokenCookie = "osint_forge_token"
+const tokenCookie = "attackcanvas_token"
 
 // loopbackHosts are always acceptable Host header values.
 var loopbackHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true}

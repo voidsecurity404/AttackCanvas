@@ -1,4 +1,4 @@
-module osint-forge
+module attackcanvas
 
 go 1.26.0
 

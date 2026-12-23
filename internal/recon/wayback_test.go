@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 func TestPlausibleArchivedURL(t *testing.T) {

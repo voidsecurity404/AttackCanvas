@@ -11,8 +11,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/graph"
 )
 
 const (

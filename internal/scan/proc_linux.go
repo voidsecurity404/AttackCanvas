@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// dieWithParent makes the kernel kill the browser when osint-forge exits for
+// dieWithParent makes the kernel kill the browser when AttackCanvas exits for
 // any reason — even kill -9 or a crash, when no cleanup code runs — so a
 // persistent headless Firefox is never left behind as an orphan.
 func dieWithParent(cmd *exec.Cmd) {

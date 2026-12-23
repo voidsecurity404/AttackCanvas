@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // CensysSource enriches discovered IPs with Censys Search API v2 host data:

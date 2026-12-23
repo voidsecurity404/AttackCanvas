@@ -10,7 +10,7 @@ import (
 func TestTargetNeverLeavesTheHistoryFolder(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
-	base := filepath.Join(cache, "osint-forge")
+	base := filepath.Join(cache, "attackcanvas")
 	if err := os.MkdirAll(filepath.Join(base, "history"), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -15,15 +15,16 @@ import (
 	"strings"
 	"time"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
-	"osint-forge/internal/i18n"
-	"osint-forge/internal/notes"
-	"osint-forge/internal/notify"
-	"osint-forge/internal/report"
-	"osint-forge/internal/risk"
-	"osint-forge/internal/scan"
+	"attackcanvas/internal/appdir"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
+	"attackcanvas/internal/i18n"
+	"attackcanvas/internal/notes"
+	"attackcanvas/internal/notify"
+	"attackcanvas/internal/report"
+	"attackcanvas/internal/risk"
+	"attackcanvas/internal/scan"
 )
 
 // newRouter wires the JSON API, the SSE event stream and the embedded SPA.
@@ -245,7 +246,7 @@ func newRouter(a *App, dist fs.FS, opts accessOpts) http.Handler {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
-		if err := notify.Send(ctx, nc, i18n.Text(cfg.Language, "✅ Тестовое сообщение osint-forge — уведомления работают.")); err != nil {
+		if err := notify.Send(ctx, nc, i18n.Text(cfg.Language, "✅ Тестовое сообщение AttackCanvas — уведомления работают.")); err != nil {
 			writeErr(w, http.StatusBadGateway, err)
 			return
 		}
@@ -352,13 +353,18 @@ func (a *App) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 // handleScreenshot serves a captured PNG, but only from the screenshot cache dir.
 func (a *App) handleScreenshot(w http.ResponseWriter, r *http.Request) {
-	base, err := os.UserCacheDir()
+	base, err := appdir.Cache()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	dir := filepath.Join(base, "osint-forge", "screenshots")
+	dir := filepath.Join(base, "screenshots")
 	p := filepath.Clean(r.URL.Query().Get("path"))
+	// Scans made before the rename name the old folder; the files moved with it.
+	oldDir := filepath.Join(filepath.Dir(base), appdir.Old, "screenshots")
+	if rest, ok := strings.CutPrefix(p, oldDir+string(filepath.Separator)); ok {
+		p = filepath.Join(dir, rest)
+	}
 	rel, err := filepath.Rel(dir, p)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
 		http.Error(w, "доступ запрещён", http.StatusForbidden)
@@ -390,19 +396,19 @@ func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("format") {
 	case "json":
 		data, err = report.JSON(snap)
-		name, ctype = "osint-forge-report.json", "application/json"
+		name, ctype = "attackcanvas-report.json", "application/json"
 	case "html":
 		data = []byte(report.HTML(snap, target, lang))
-		name, ctype = "osint-forge-report.html", "text/html; charset=utf-8"
+		name, ctype = "attackcanvas-report.html", "text/html; charset=utf-8"
 	case "md":
 		data = []byte(report.Markdown(snap, target, lang))
-		name, ctype = "osint-forge-report.md", "text/markdown; charset=utf-8"
+		name, ctype = "attackcanvas-report.md", "text/markdown; charset=utf-8"
 	case "csv":
 		data, err = report.CSV(snap, lang)
-		name, ctype = "osint-forge-report.csv", "text/csv; charset=utf-8"
+		name, ctype = "attackcanvas-report.csv", "text/csv; charset=utf-8"
 	case "sarif":
 		data, err = report.SARIF(snap, target)
-		name, ctype = "osint-forge-report.sarif", "application/sarif+json"
+		name, ctype = "attackcanvas-report.sarif", "application/sarif+json"
 	case "pdf":
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
@@ -411,14 +417,14 @@ func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusNotImplemented, err)
 			return
 		}
-		name, ctype = "osint-forge-report.pdf", "application/pdf"
+		name, ctype = "attackcanvas-report.pdf", "application/pdf"
 	case "urls":
 		data = []byte(strings.Join(report.URLList(snap, false), "\n") + "\n")
-		name, ctype = "osint-forge-urls.txt", "text/plain; charset=utf-8"
+		name, ctype = "attackcanvas-urls.txt", "text/plain; charset=utf-8"
 	case "obsidian":
 		// Build from the annotated snapshot so the vault carries pentester notes too.
 		data, err = obsidianZip(graph.FromDelta(snap).ExportVault)
-		name, ctype = "osint-forge-vault.zip", "application/zip"
+		name, ctype = "attackcanvas-vault.zip", "application/zip"
 	default:
 		http.NotFound(w, r)
 		return
@@ -434,12 +440,12 @@ func (a *App) handleExport(w http.ResponseWriter, r *http.Request) {
 
 // obsidianZip writes the vault into a temp dir and zips it for download.
 func obsidianZip(export func(string) (int, error)) ([]byte, error) {
-	tmp, err := os.MkdirTemp("", "osint-forge-vault-*")
+	tmp, err := os.MkdirTemp("", "attackcanvas-vault-*")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	vault := filepath.Join(tmp, "osint-forge")
+	vault := filepath.Join(tmp, "attackcanvas")
 	if _, err := export(vault); err != nil {
 		return nil, err
 	}

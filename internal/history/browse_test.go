@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 func delta(ids ...string) graph.Delta {
@@ -79,7 +79,7 @@ func TestReadsDoNotCreateDirs(t *testing.T) {
 	if ts, _ := Targets(); len(ts) != 0 {
 		t.Fatalf("reads created history entries: %+v", ts)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(cache, "osint-forge", "history")); len(entries) != 0 {
+	if entries, _ := os.ReadDir(filepath.Join(cache, "attackcanvas", "history")); len(entries) != 0 {
 		t.Fatalf("reads created %d directories", len(entries))
 	}
 }

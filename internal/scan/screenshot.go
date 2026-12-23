@@ -13,9 +13,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/appdir"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // browser describes a headless-capable browser found on the system.
@@ -279,7 +280,7 @@ func runBrowserCLI(ctx context.Context, b browser, url, out string) bool {
 		// A throwaway profile with -no-remote guarantees a fresh headless
 		// instance even when the user already has Firefox open (otherwise the
 		// command would attach to the running browser and never screenshot).
-		prof, err := os.MkdirTemp("", "osint-forge-ff-*")
+		prof, err := os.MkdirTemp("", "attackcanvas-ff-*")
 		if err != nil {
 			return false
 		}
@@ -288,7 +289,7 @@ func runBrowserCLI(ctx context.Context, b browser, url, out string) bool {
 			"--headless", "--no-remote", "--profile", prof,
 			"--window-size=1280,800", "--screenshot", tmp, url)
 	default: // chrome family
-		cmd = exec.CommandContext(cctx, b.path, chromeArgs(url, tmp, os.Geteuid() == 0 || os.Getenv("OSINT_FORGE_CHROME_NO_SANDBOX") == "1")...)
+		cmd = exec.CommandContext(cctx, b.path, chromeArgs(url, tmp, os.Geteuid() == 0 || appdir.Env("CHROME_NO_SANDBOX") == "1")...)
 	}
 	// The browser writes to a temp file that replaces the final PNG only on
 	// success: a stale image from an earlier scan is never mistaken for a fresh
@@ -304,11 +305,11 @@ func runBrowserCLI(ctx context.Context, b browser, url, out string) bool {
 }
 
 func screenshotDir() (string, error) {
-	base, err := os.UserCacheDir()
+	base, err := appdir.Cache()
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(base, "osint-forge", "screenshots")
+	dir := filepath.Join(base, "screenshots")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}

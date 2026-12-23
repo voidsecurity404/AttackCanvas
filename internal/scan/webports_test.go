@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // nmap often answers "unknown" for a web app on an unusual port. Such a port

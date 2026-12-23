@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"attackcanvas/internal/appdir"
 )
 
 // Config holds all user-configurable settings.
@@ -75,7 +77,7 @@ type Config struct {
 func Default() Config {
 	return Config{
 		NmapArgs:      "-sV -T4 --top-ports 1000",
-		HTTPUserAgent: "osint-forge/0.1 (+recon)",
+		HTTPUserAgent: "AttackCanvas/0.1 (+recon)",
 		MaxConcurrent: 16,
 		FuzzEnabled:   true,
 		FuzzWordlist:  "common",
@@ -117,7 +119,7 @@ func (c *Config) Normalize() {
 		trim(p)
 	}
 	c.NmapArgs = strings.Join(strings.Fields(c.NmapArgs), " ")
-	if c.HTTPUserAgent == "" {
+	if c.HTTPUserAgent == "" || c.HTTPUserAgent == "osint-forge/0.1 (+recon)" { // the default before the rename
 		c.HTTPUserAgent = d.HTTPUserAgent
 	}
 	if c.FuzzWordlist == "" {
@@ -150,15 +152,7 @@ func (c *Config) Normalize() {
 
 // Dir returns the config directory, creating it if needed.
 func Dir() (string, error) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	dir := filepath.Join(base, "osint-forge")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	return dir, nil
+	return appdir.Config()
 }
 
 func path() (string, error) {

@@ -5,12 +5,12 @@ import (
 	"net/http"
 	"strings"
 
-	"osint-forge/internal/i18n"
+	"attackcanvas/internal/i18n"
 )
 
 // langHeader carries the interface language of the page making the request
 // (EventSource cannot set headers, so ?lang= works too).
-const langHeader = "X-Osint-Lang"
+const langHeader = "X-AttackCanvas-Lang"
 
 func requestLang(r *http.Request) string {
 	if l := i18n.Normalize(r.URL.Query().Get("lang")); l != "" {

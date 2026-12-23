@@ -13,7 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/appdir"
+	"attackcanvas/internal/graph"
 )
 
 // ErrNoScans is returned when a target has no stored scans.
@@ -284,11 +285,11 @@ type TargetSummary struct {
 }
 
 func baseDir() (string, error) {
-	base, err := os.UserCacheDir()
+	base, err := appdir.Cache()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "osint-forge", "history"), nil
+	return filepath.Join(base, "history"), nil
 }
 
 // validID reports whether id looks like a stored scan id (digits only), so it

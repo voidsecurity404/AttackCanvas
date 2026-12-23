@@ -10,8 +10,8 @@ import (
 	"net"
 	"testing"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 func dkimRecord(t *testing.T, bits int) string {

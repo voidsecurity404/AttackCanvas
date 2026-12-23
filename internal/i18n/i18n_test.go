@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 func TestText(t *testing.T) {
@@ -79,7 +79,7 @@ func TestFromEnv(t *testing.T) {
 	for _, c := range []struct{ forced, lcAll, lang, want string }{
 		{"", "", "ru_RU.UTF-8", RU}, {"", "", "uz_UZ.UTF-8", EN}, {"", "", "", EN}, {"", "C", "ru_RU", EN}, {"ru", "C", "", RU}, {"en", "", "ru_RU", EN},
 	} {
-		t.Setenv("OSINT_FORGE_LANG", c.forced)
+		t.Setenv("ATTACKCANVAS_LANG", c.forced)
 		t.Setenv("LC_ALL", c.lcAll)
 		t.Setenv("LC_MESSAGES", "")
 		t.Setenv("LANG", c.lang)

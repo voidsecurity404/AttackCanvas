@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // regexpRe aliases the compiled-regex type used in template matchers.
@@ -153,7 +153,7 @@ func builtinTemplates() []checkTemplate {
 }
 
 // UserChecksDir is where users drop their own templates (no rebuild needed):
-// ~/.config/osint-forge/checks/*.json
+// ~/.config/attackcanvas/checks/*.json
 func UserChecksDir() string {
 	dir, err := config.Dir()
 	if err != nil {

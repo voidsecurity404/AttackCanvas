@@ -10,10 +10,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
 )
 
 // After opening a stored scan of another target, requests sent to the proxy

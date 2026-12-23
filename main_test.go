@@ -18,7 +18,7 @@ import (
 // TestMain gives every test its own folders: none may read or change the scans,
 // notes and settings of the person who runs the tests.
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "osint-forge-test-")
+	dir, err := os.MkdirTemp("", "attackcanvas-test-")
 	if err != nil {
 		panic(err)
 	}
@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 // The real program: it starts, asks for the token, stops on SIGTERM.
 func TestProgramStartsAndStops(t *testing.T) {
 	home := t.TempDir()
-	bin := filepath.Join(home, "osint-forge")
+	bin := filepath.Join(home, "attackcanvas")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatal(string(out))
 	}
@@ -44,7 +44,7 @@ func TestProgramStartsAndStops(t *testing.T) {
 	start := func(args ...string) (*exec.Cmd, *bytes.Buffer) {
 		var out bytes.Buffer
 		cmd := exec.Command(bin, args...)
-		cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + home + "/c", "XDG_CACHE_HOME=" + home + "/k", "PATH=" + home, "OSINT_FORGE_LANG=en", "OSINT_FORGE_TOKEN=tok"}
+		cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + home + "/c", "XDG_CACHE_HOME=" + home + "/k", "PATH=" + home, "ATTACKCANVAS_LANG=en", "ATTACKCANVAS_TOKEN=tok"}
 		cmd.Stdout, cmd.Stderr = &out, &out
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)

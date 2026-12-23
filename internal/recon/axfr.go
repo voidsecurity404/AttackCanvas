@@ -9,9 +9,9 @@ import (
 
 	"github.com/miekg/dns"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // AXFRSource attempts a DNS zone transfer (AXFR) against each of the domain's

@@ -57,8 +57,8 @@ describe("the demo without a server", () => {
     await expect(staticRequest("GET", "/api/risk")).rejects.toThrow();
     stored.risk = [];
     expect(await staticRequest("GET", "/api/risk")).toEqual([]);
-    await expect(staticRequest("POST", "/api/scan", {})).rejects.toThrow(/osint-forge/);
-    await expect(staticExport("pdf")).rejects.toThrow(/osint-forge/);
+    await expect(staticRequest("POST", "/api/scan", {})).rejects.toThrow(/AttackCanvas/);
+    await expect(staticExport("pdf")).rejects.toThrow(/AttackCanvas/);
     expect((await staticExport("md")).status).toBe(404);
   });
 });

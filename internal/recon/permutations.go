@@ -10,9 +10,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // PermutationSource generates variations of the subdomains already found

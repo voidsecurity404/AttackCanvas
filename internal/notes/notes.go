@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/graph"
 )
 
 // Allowed tags and their human labels, in display order.

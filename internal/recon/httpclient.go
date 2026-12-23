@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"time"
 
-	"osint-forge/internal/config"
+	"attackcanvas/internal/config"
 )
 
 // httpClient is a shared client with a generous timeout: crt.sh in particular is

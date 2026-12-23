@@ -43,7 +43,7 @@ func TestExportDemo(t *testing.T) {
 		}
 		rel, _ := filepath.Rel(dir, p)
 		rel = filepath.ToSlash(rel)
-		for _, leak := range []string{"PRIVATE", "3456\"", home, os.TempDir() + "/osint-forge-demo"} {
+		for _, leak := range []string{"PRIVATE", "3456\"", home, os.TempDir() + "/attackcanvas-demo"} {
 			if strings.Contains(string(b), leak) {
 				t.Errorf("%s contains %q", rel, leak)
 			}
@@ -65,7 +65,7 @@ func TestExportDemo(t *testing.T) {
 		t.Errorf("%d files, want at least %d", n, want)
 	}
 	index, _ := os.ReadFile(filepath.Join(dir, "index.html"))
-	if !strings.Contains(string(index), "osint-forge-static") {
+	if !strings.Contains(string(index), "attackcanvas-static") {
 		t.Error("index.html is not marked as static")
 	}
 }

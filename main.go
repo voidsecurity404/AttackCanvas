@@ -19,8 +19,9 @@ import (
 	"syscall"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/i18n"
+	"attackcanvas/internal/appdir"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/i18n"
 )
 
 // version is set at build time: -ldflags "-X main.version=v1.2.3".
@@ -29,19 +30,19 @@ var version = "dev"
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// tr translates terminal messages (OSINT_FORGE_LANG or the system locale).
+// tr translates terminal messages (ATTACKCANVAS_LANG or the system locale).
 var tr = i18n.For(i18n.FromEnv())
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8081", tr("адрес для прослушивания (0.0.0.0:8081 откроет доступ из сети; вход тогда по токену)"))
 	open := flag.Bool("open", false, tr("открыть интерфейс в браузере при запуске"))
-	token := flag.String("token", os.Getenv("OSINT_FORGE_TOKEN"), tr("токен доступа (env OSINT_FORGE_TOKEN); при прослушивании не на loopback создаётся автоматически"))
+	token := flag.String("token", appdir.Env("TOKEN"), tr("токен доступа (env ATTACKCANVAS_TOKEN); при прослушивании не на loopback создаётся автоматически"))
 	allowHost := flag.String("allow-host", "", tr("доп. допустимые имена в заголовке Host через запятую (например, recon.lan)"))
 	showVersion := flag.Bool("version", false, tr("показать версию и выйти"))
 	demoDir := flag.String("export-demo", "", tr("записать статический сайт с демонстрационными данными в эту папку и выйти"))
 	flag.Parse()
 	if *showVersion {
-		fmt.Println("osint-forge", version)
+		fmt.Println("AttackCanvas", version)
 		return
 	}
 
@@ -99,7 +100,7 @@ func main() {
 		url += "/?token=" + opts.Token
 		fmt.Println(tr("🔐 Доступ защищён токеном — откройте ссылку ниже (токен запомнится в cookie)."))
 	}
-	fmt.Printf(tr("🚀 Веб-интерфейс osint-forge: %s\n"), url)
+	fmt.Printf(tr("🚀 Веб-интерфейс AttackCanvas: %s\n"), url)
 	if *open {
 		openBrowser(url)
 	}

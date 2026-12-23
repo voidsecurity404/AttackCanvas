@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"osint-forge/internal/insight"
-	"osint-forge/internal/kb"
+	"attackcanvas/internal/insight"
+	"attackcanvas/internal/kb"
 )
 
 func sample() []insight.Finding {

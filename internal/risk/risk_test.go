@@ -3,7 +3,7 @@ package risk
 import (
 	"testing"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 func node(id string, t graph.NodeType, props map[string]any) *graph.Node {

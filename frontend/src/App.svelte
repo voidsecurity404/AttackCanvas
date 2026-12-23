@@ -74,7 +74,7 @@
     const view = new CanvasView(graphEl, (n) => (app.selected = n));
     app.view = view;
     // Read-only diagnostics handle (layout quality checks from the console/E2E).
-    (window as any).__osintForge = { view };
+    (window as any).__attackCanvas = { view };
     view.onTap = () => (app.statusFilter = null); // any graph click replaces the status highlight
     NmapInstalled().then((v) => (app.nmapOk = v)).catch(() => {});
 

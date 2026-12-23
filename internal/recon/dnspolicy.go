@@ -14,8 +14,8 @@ import (
 
 	"github.com/miekg/dns"
 
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // DNSPolicySource reads the DNS policies that protect mail and certificates:

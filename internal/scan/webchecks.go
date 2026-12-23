@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/graph"
 )
 
 // WebChecksSource runs targeted, low-false-positive web security checks against
@@ -67,7 +67,7 @@ func (s WebChecksSource) do(ctx context.Context, method, url string, headers map
 
 // checkCORS reflects a foreign Origin and inspects the ACAO/ACAC response.
 func (s WebChecksSource) checkCORS(ctx context.Context, c *core.Collector, base, baseID string) {
-	evil := "https://osint-forge-test.example"
+	evil := "https://attackcanvas-test.example"
 	resp, _ := s.do(ctx, http.MethodGet, base, map[string]string{"Origin": evil})
 	if resp == nil {
 		return

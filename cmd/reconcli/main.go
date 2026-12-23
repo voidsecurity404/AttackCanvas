@@ -1,4 +1,4 @@
-// Command reconcli runs an osint-forge scan headlessly and prints the resulting
+// Command reconcli runs an AttackCanvas scan headlessly and prints the resulting
 // graph. It shares the exact same pipeline and sources as the GUI, so it doubles
 // as an end-to-end test harness and the seed of the Phase 5 CLI / DevOps mode.
 //
@@ -30,19 +30,19 @@ import (
 	"syscall"
 	"time"
 
-	"osint-forge/internal/config"
-	"osint-forge/internal/core"
-	"osint-forge/internal/cve"
-	"osint-forge/internal/graph"
-	"osint-forge/internal/history"
-	"osint-forge/internal/i18n"
-	"osint-forge/internal/project"
-	"osint-forge/internal/report"
-	"osint-forge/internal/risk"
-	"osint-forge/internal/sources"
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/cve"
+	"attackcanvas/internal/graph"
+	"attackcanvas/internal/history"
+	"attackcanvas/internal/i18n"
+	"attackcanvas/internal/project"
+	"attackcanvas/internal/report"
+	"attackcanvas/internal/risk"
+	"attackcanvas/internal/sources"
 )
 
-// Output language: OSINT_FORGE_LANG, else the system locale.
+// Output language: ATTACKCANVAS_LANG, else the system locale.
 var (
 	lang = i18n.FromEnv()
 	tr   = i18n.For(lang)

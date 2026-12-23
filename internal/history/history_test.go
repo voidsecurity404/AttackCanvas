@@ -3,7 +3,7 @@ package history
 import (
 	"testing"
 
-	"osint-forge/internal/graph"
+	"attackcanvas/internal/graph"
 )
 
 func node(id string) *graph.Node { return &graph.Node{ID: id, Label: id} }

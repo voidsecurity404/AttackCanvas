@@ -61,7 +61,7 @@ func (g *Graph) ExportVault(dir string) (int, error) {
 		b.WriteString("---\n")
 		fmt.Fprintf(&b, "type: %s\n", n.Type)
 		fmt.Fprintf(&b, "label: %q\n", n.Label)
-		b.WriteString("tags: [osint-forge, " + string(n.Type) + "]\n")
+		b.WriteString("tags: [attackcanvas, " + string(n.Type) + "]\n")
 		b.WriteString("---\n\n")
 		fmt.Fprintf(&b, "# %s\n\n", n.Label)
 
