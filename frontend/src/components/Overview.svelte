@@ -9,6 +9,8 @@
   import { percent, stageSteps } from "../lib/progress";
   import AISummary from "./AISummary.svelte";
   import Icon from "./Icon.svelte";
+  import Gauge from "./Gauge.svelte";
+  import Donut from "./Donut.svelte";
 
   let o = $state<OverviewData | null>(null);
   let failed = $state(false);
@@ -97,22 +99,18 @@
       <div class="ov-grid">
         <div class="card riskcard" style="--lv:{severityColor(o.level) || 'var(--ok)'}">
           <h2>{tr("Риск")}</h2>
-          <div class="score-num">{o.score}<small>/100</small></div>
-          <div class="bar"><div style="width:{o.score}%;background:var(--lv)"></div></div>
+          <div class="gauge-slot">
+            <Gauge value={o.score} color={severityColor(o.level) || "var(--ok)"}>
+              <div class="score-num">{o.score}<small>/100</small></div>
+            </Gauge>
+          </div>
           <p class="muted">{o.level === "none" ? app.running ? tr("Пока проблем не видно — сканирование продолжается") : tr("Открытых проблем не найдено") : tr("Уровень самого рискованного хоста: {0}", severityName(o.level))}</p>
         </div>
 
         <div class="card">
           <h2>{tr("Открытые находки")} · {o.open}</h2>
           {#if o.open}
-            <ul class="sevbars">
-              {#each SEVS as s}
-                {@const n = o.severities[s] ?? 0}
-                {#if n}
-                  <li><span>{severityName(s)}</span><div class="bar"><div style="width:{(n / o.open) * 100}%;background:{severityColor(s)}"></div></div><b>{n}</b></li>
-                {/if}
-              {/each}
-            </ul>
+            <Donut segments={SEVS.map((s) => ({ label: severityName(s), value: o!.severities[s] ?? 0, color: severityColor(s) }))} />
           {:else}<p class="muted">{tr("Находок нет.")}</p>{/if}
           <p class="muted">
             {#if o.kev}<span class="pill bad">KEV {o.kev}</span> {tr("— эксплуатируется прямо сейчас")}{/if}
