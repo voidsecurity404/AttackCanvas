@@ -603,6 +603,37 @@ func (in *injector) sendPath(ctx context.Context, cand injCandidate, value strin
 	return in.do(ctx, req)
 }
 
+// sendKeyed sends the candidate's other parameters plus one extra key=value, in
+// place of the original test key. It lets a check express a nested key such as
+// user[$ne]=x (a NoSQL operator) that a plain value cannot. The bracketed key is
+// URL-encoded on the way out and decoded by the target's query parser.
+func (in *injector) sendKeyed(ctx context.Context, cand injCandidate, key, value string) injResult {
+	vals := url.Values{}
+	for k, vs := range cand.params {
+		if k == cand.test {
+			continue
+		}
+		for _, v := range vs {
+			vals.Add(k, v)
+		}
+	}
+	vals.Set(key, value)
+	var req *http.Request
+	var err error
+	if cand.method == "POST" {
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, cand.action, strings.NewReader(vals.Encode()))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+	} else {
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, cand.action+"?"+vals.Encode(), nil)
+	}
+	if err != nil {
+		return injResult{}
+	}
+	return in.do(ctx, req)
+}
+
 func (in *injector) do(ctx context.Context, req *http.Request) injResult {
 	if in.overBudget() {
 		return injResult{}

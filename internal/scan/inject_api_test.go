@@ -180,3 +180,41 @@ func TestInjectNoSQLiNoFalsePositiveOnErrmsg(t *testing.T) {
 		t.Error("a generic JSON error containing \"errmsg\" must NOT be reported as NoSQL injection")
 	}
 }
+
+// TestInjectNoSQLOperator proves error-free NoSQL operator injection: a backend
+// that parses q[$ne]/q[$eq] answers a match-all and a match-none query
+// differently and reproducibly, which the differential check confirms.
+func TestInjectNoSQLOperator(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		q := r.URL.Query()
+		switch {
+		case q.Get("q[$ne]") != "": // match-all → the whole list
+			w.Write([]byte(pad("<html><body>results alice bob carol dave erin</body></html>")))
+		case q.Get("q[$eq]") != "": // match-none → nothing
+			w.Write([]byte(pad("<html><body>no results found</body></html>")))
+		default:
+			w.Write([]byte(pad("<html><body>results alice</body></html>")))
+		}
+	}))
+	defer srv.Close()
+
+	kinds := apiLab(t, srv, srv.URL+"/search?q=1", map[string]any{"status": 200})
+	if !kinds["nosqli"] {
+		t.Error("NoSQL operator injection was not detected")
+	}
+}
+
+// TestInjectNoSQLOperatorIgnored makes sure a backend that ignores unknown
+// bracketed keys (answering match-all and match-none the same) is NOT flagged.
+func TestInjectNoSQLOperatorIgnored(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(pad("<html><body>results alice</body></html>"))) // same for every input
+	}))
+	defer srv.Close()
+
+	if kinds := apiLab(t, srv, srv.URL+"/search?q=1", map[string]any{"status": 200}); kinds["nosqli"] {
+		t.Error("a backend that ignores bracketed keys must NOT be flagged for NoSQL operators")
+	}
+}

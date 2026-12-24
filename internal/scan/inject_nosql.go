@@ -32,11 +32,20 @@ func nosqlErrorKind(body string) string {
 // operator, and a JS fragment that only a $where-style string eval would choke on.
 var nosqlPayloads = []string{`'"{};`, `"'`, `'||'1'=='1`, `[$ne]`, `{"$gt":""}`, `';return true;var x='`}
 
-// checkNoSQLi confirms NoSQL injection by a database error that appears only
-// after a query-operator payload and was absent from the normal page. It is
-// deliberately error-based and conservative, so it never flags an app that just
-// happens to echo our input. Returns true when confirmed.
+// checkNoSQLi confirms NoSQL injection two ways: a database error provoked by a
+// query-operator payload (error-based), or a reproducible differential between
+// a match-all and a match-none query operator (operator-based). Both are
+// conservative, so an app that merely echoes input is never flagged.
 func (in *injector) checkNoSQLi(ctx context.Context, cand injCandidate, bl injBaseline) bool {
+	if in.nosqlErrorBased(ctx, cand, bl) {
+		return true
+	}
+	return in.nosqlOperatorBased(ctx, cand, bl)
+}
+
+// nosqlErrorBased: a query-operator payload makes the page print a NoSQL engine
+// error it did not before.
+func (in *injector) nosqlErrorBased(ctx context.Context, cand injCandidate, bl injBaseline) bool {
 	if nosqlErrorKind(bl.orig.body) != "" {
 		return false // the page always prints such errors: this proves nothing
 	}
@@ -64,4 +73,48 @@ func (in *injector) checkNoSQLi(ctx context.Context, cand injCandidate, bl injBa
 		}
 	}
 	return false
+}
+
+// nosqlOperatorBased confirms NoSQL operator injection without relying on an
+// error. It replaces user=value with a match-all operator (user[$ne]=<random>)
+// and a match-none operator (user[$eq]=<random>). A backend that parses the
+// operators answers the two differently and reproducibly across two independent
+// random tokens; a backend that treats user[$ne] as a plain unknown key answers
+// them identically (the real parameter is absent in both), so nothing is
+// flagged. It needs a stable page and a query/form parameter.
+func (in *injector) nosqlOperatorBased(ctx context.Context, cand injCandidate, bl injBaseline) bool {
+	if !bl.stable || cand.enc != encForm || cand.orig() == "" {
+		return false
+	}
+	neKey, eqKey := cand.test+"[$ne]", cand.test+"[$eq]"
+	r1, r2 := "zz"+randAlnum(8), "zz"+randAlnum(8)
+
+	// First random token: a quick reject before spending the second.
+	ne1 := in.sendKeyed(ctx, cand, neKey, r1)
+	eq1 := in.sendKeyed(ctx, cand, eqKey, r1)
+	if !ne1.ok || !eq1.ok || bodySimilarity(ne1.body, eq1.body) > 0.90 {
+		return false
+	}
+	if ctx.Err() != nil || in.overBudget() {
+		return false
+	}
+	// Second, independent token must reproduce the same split.
+	ne2 := in.sendKeyed(ctx, cand, neKey, r2)
+	eq2 := in.sendKeyed(ctx, cand, eqKey, r2)
+	if !ne2.ok || !eq2.ok {
+		return false
+	}
+	matchAllAgree := bodySimilarity(ne1.body, ne2.body) >= 0.97
+	matchNoneAgree := bodySimilarity(eq1.body, eq2.body) >= 0.95
+	differ := bodySimilarity(ne2.body, eq2.body) <= 0.90
+	if !(matchAllAgree && matchNoneAgree && differ) {
+		return false
+	}
+	in.report(cand, "nosqli", "high",
+		"NoSQL-инъекция (операторы запроса)",
+		"Параметр «"+cand.test+"» принимает операторы NoSQL: условие «$ne» (совпадает со всем) и «$eq» (ни с чем) дают разные ответы, и это воспроизводится — возможен обход фильтра или аутентификации.",
+		strings.TrimSpace(cand.method+" "+cand.action+"\n"+
+			neKey+"=… → HTTP "+itoa(ne2.status)+", "+itoa(len(ne2.body))+" bytes (match-all)\n"+
+			eqKey+"=… → HTTP "+itoa(eq2.status)+", "+itoa(len(eq2.body))+" bytes (match-none)"))
+	return true
 }
