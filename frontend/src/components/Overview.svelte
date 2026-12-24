@@ -11,6 +11,7 @@
   import Icon from "./Icon.svelte";
   import Gauge from "./Gauge.svelte";
   import Donut from "./Donut.svelte";
+  import { countUp } from "../lib/countup";
 
   let o = $state<OverviewData | null>(null);
   let failed = $state(false);
@@ -101,7 +102,7 @@
           <h2>{tr("Риск")}</h2>
           <div class="gauge-slot">
             <Gauge value={o.score} color={severityColor(o.level) || "var(--ok)"}>
-              <div class="score-num">{o.score}<small>/100</small></div>
+              <div class="score-num"><span use:countUp={o.score}></span><small>/100</small></div>
             </Gauge>
           </div>
           <p class="muted">{o.level === "none" ? app.running ? tr("Пока проблем не видно — сканирование продолжается") : tr("Открытых проблем не найдено") : tr("Уровень самого рискованного хоста: {0}", severityName(o.level))}</p>

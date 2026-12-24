@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { countUp } from "../lib/countup";
 
   interface Seg {
     label: string;
@@ -55,7 +56,7 @@
       </g>
     </svg>
     <div class="donut-mid">
-      <b>{total}</b>
+      <b use:countUp={total}></b>
     </div>
   </div>
   <ul class="donut-legend">
