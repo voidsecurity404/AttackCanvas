@@ -71,18 +71,37 @@ func (s LoginSource) Run(ctx context.Context, c *core.Collector) error {
 	form.values.Set(passField, s.Cfg.LoginPassword)
 
 	// 3. Submit the form and read where it landed.
-	landing, err := s.submit(ctx, client, form)
+	landing, finalURL, err := s.submit(ctx, client, form)
 	if err != nil {
 		c.Log(core.LogWarn, "вход: отправка формы не удалась: "+err.Error())
 		return nil
 	}
 
 	// 4. Collect the session cookies the server set and hand them to the scan.
-	pu, _ := url.Parse(loginURL)
+	// Gather from the login URL, the form action, and wherever the submit finally
+	// landed (a login that redirects may set its cookie for the landing host or
+	// path), de-duplicated by name.
+	seenCookie := map[string]bool{}
 	var parts []string
-	for _, ck := range jar.Cookies(pu) {
-		parts = append(parts, ck.Name+"="+ck.Value)
+	collect := func(raw string, u *url.URL) {
+		if u == nil {
+			if pu, err := url.Parse(raw); err == nil {
+				u = pu
+			} else {
+				return
+			}
+		}
+		for _, ck := range jar.Cookies(u) {
+			if seenCookie[ck.Name] {
+				continue
+			}
+			seenCookie[ck.Name] = true
+			parts = append(parts, ck.Name+"="+ck.Value)
+		}
 	}
+	collect(loginURL, nil)
+	collect(form.action, nil)
+	collect("", finalURL)
 	if len(parts) == 0 {
 		c.Log(core.LogWarn, "вход: сервер не выдал cookie сессии — вход, вероятно, не удался")
 		return nil
@@ -167,14 +186,15 @@ func collectLoginForm(n *htmlpkg.Node, base *url.URL) *loginForm {
 	if m := strings.ToUpper(attr(n, "method")); m == "GET" || m == "POST" {
 		f.method = m
 	}
-	action := attr(n, "action")
-	if action == "" {
-		f.action = base.String()
-	} else if ref, err := url.Parse(action); err == nil {
-		f.action = base.ResolveReference(ref).String()
-	} else {
-		f.action = base.String()
+	resolved := base
+	if action := attr(n, "action"); action != "" {
+		if ref, err := url.Parse(action); err == nil {
+			resolved = base.ResolveReference(ref)
+		}
 	}
+	au := *resolved
+	au.RawQuery, au.Fragment = "", "" // a GET submit replaces the action's query; drop it so action+"?"+encode is well-formed
+	f.action = au.String()
 
 	hasPassword := false
 	var walk func(*htmlpkg.Node)
@@ -238,7 +258,7 @@ func (s LoginSource) pickFields(f *loginForm) (userField, passField string) {
 // submit sends the filled login form and returns the body of the page it landed
 // on (after any redirects), so the caller can tell a successful login from a
 // re-rendered login form.
-func (s LoginSource) submit(ctx context.Context, client *http.Client, f *loginForm) (string, error) {
+func (s LoginSource) submit(ctx context.Context, client *http.Client, f *loginForm) (string, *url.URL, error) {
 	var req *http.Request
 	var err error
 	if f.method == "GET" {
@@ -250,16 +270,16 @@ func (s LoginSource) submit(ctx context.Context, client *http.Client, f *loginFo
 		}
 	}
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	req.Header.Set("User-Agent", s.Cfg.HTTPUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, injBodyLimit))
 	resp.Body.Close()
-	return string(body), nil
+	return string(body), resp.Request.URL, nil
 }
 
 func hasPasswordInput(n *htmlpkg.Node) bool {

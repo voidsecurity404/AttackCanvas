@@ -101,6 +101,42 @@ func TestLoginWrongPasswordSetsNoCookie(t *testing.T) {
 	}
 }
 
+// TestLoginGETFormWithActionQuery exercises a GET login form whose action
+// carries its own query string. The scanner must submit to the bare action
+// (a GET submit replaces the action's query), not produce a malformed
+// "...?next=/home?username=..." URL.
+func TestLoginGETFormWithActionQuery(t *testing.T) {
+	const token = "tok-xyz"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/login" {
+			http.NotFound(w, r)
+			return
+		}
+		q := r.URL.Query()
+		if q.Get("user_token") == token && q.Get("username") == "admin" && q.Get("password") == "s3cret" {
+			http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: "ok", Path: "/"})
+			w.Write([]byte("<html><body>welcome admin</body></html>"))
+			return
+		}
+		w.Write([]byte(`<html><body><form method="get" action="/login?next=/home">
+			<input type="hidden" name="user_token" value="` + token + `">
+			<input type="text" name="username">
+			<input type="password" name="password">
+			<input type="submit" value="Login"></form></body></html>`))
+	}))
+	defer srv.Close()
+	cfg := config.Default()
+	cfg.HTTPUserAgent = "test"
+	cfg.LoginURL = srv.URL + "/login"
+	cfg.LoginUsername = "admin"
+	cfg.LoginPassword = "s3cret"
+
+	c := runLogin(t, srv, cfg)
+	if cookie := c.AuthCookie(); !strings.Contains(cookie, "SESSION=ok") {
+		t.Errorf("GET login with a query in the form action did not establish a session, got %q", cookie)
+	}
+}
+
 func TestLoginDisabledWhenNoURL(t *testing.T) {
 	// LoginSource must not be applicable without a login URL.
 	if (LoginSource{Cfg: config.Default()}).Applicable(core.Target{}) {
