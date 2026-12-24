@@ -232,6 +232,12 @@
           <input type="text" bind:value={cfg.login_user_field} placeholder="username" /></label>
         <label>{tr("Имя поля пароля (необязательно, определяется автоматически)")}
           <input type="text" bind:value={cfg.login_pass_field} placeholder="password" /></label>
+        <label>{tr("Второй аккаунт — логин (необязательно; для проверки IDOR между пользователями)")}
+          <input type="text" bind:value={cfg.login_username2} /></label>
+        {#if cfg.login_username2}
+          <label>{tr("Второй аккаунт — пароль")}
+            <input type="password" bind:value={cfg.login_password2} /></label>
+        {/if}
       {/if}
 
       <h3 class="settings-group">{tr("Внешняя программа (необязательно)")}</h3>

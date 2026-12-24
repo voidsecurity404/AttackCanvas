@@ -41,6 +41,8 @@ export namespace config {
 	    login_password: string;
 	    login_user_field: string;
 	    login_pass_field: string;
+	    login_username2: string;
+	    login_password2: string;
 	    jarm: boolean;
 	    ai_provider: string;
 	    ai_key: string;
@@ -93,6 +95,8 @@ export namespace config {
 	        this.login_password = source["login_password"];
 	        this.login_user_field = source["login_user_field"];
 	        this.login_pass_field = source["login_pass_field"];
+	        this.login_username2 = source["login_username2"];
+	        this.login_password2 = source["login_password2"];
 	        this.jarm = source["jarm"];
 	        this.ai_provider = source["ai_provider"];
 	        this.ai_key = source["ai_key"];

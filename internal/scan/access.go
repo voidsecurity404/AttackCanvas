@@ -49,6 +49,15 @@ func (s AccessSource) Run(ctx context.Context, c *core.Collector) error {
 		return nil // no session was established — nothing to compare against
 	}
 
+	// Optional second account, for two-user (horizontal) IDOR. It must be a
+	// DIFFERENT user than the primary, or it would trivially "see its own" data.
+	var cookieB string
+	if s.Cfg.LoginURL != "" && s.Cfg.LoginUsername2 != "" && s.Cfg.LoginUsername2 != s.Cfg.LoginUsername {
+		if cb, ok := LoginSource(s).login(ctx, c, s.Cfg.LoginUsername2, s.Cfg.LoginPassword2); ok && cb != "" && cb != cookie {
+			cookieB = cb
+		}
+	}
+
 	seen := map[string]bool{}
 	// A host that serves the same 200 page for any path (a single-page-app shell
 	// or a soft 404) would make every protected-looking URL appear "accessible
@@ -68,6 +77,10 @@ func (s AccessSource) Run(ctx context.Context, c *core.Collector) error {
 		}
 		b := controlBody[h]
 		return b, b != ""
+	}
+	isCatchAll := func(pu *url.URL, body string) bool {
+		ctrl, ok := catchAllBody(pu)
+		return ok && bodySimilarity(body, ctrl) >= 0.95
 	}
 	tested := 0
 	for _, u := range c.ListByType(graph.NodeURL) {
@@ -95,16 +108,15 @@ func (s AccessSource) Run(ctx context.Context, c *core.Collector) error {
 		if !authed.ok || authed.status != 200 || len(authed.body) < 128 {
 			continue
 		}
+		if isCatchAll(pu, authed.body) {
+			continue // even the authenticated body is the host's catch-all page
+		}
 		tested++
+
 		// Anonymous request to the same resource.
 		anon := s.get(ctx, u, "")
-		if !anon.ok || anon.status != 200 || looksLikeLoginPage(anon.body) {
-			continue // properly protected: anon is redirected/denied/sent to login
-		}
-		if ctrl, ok := catchAllBody(pu); ok && bodySimilarity(anon.body, ctrl) >= 0.95 {
-			continue // the host serves this very page for any path: not a real finding
-		}
-		if bodySimilarity(authed.body, anon.body) >= 0.95 {
+		anonSees := anon.ok && anon.status == 200 && !looksLikeLoginPage(anon.body) && !isCatchAll(pu, anon.body)
+		if anonSees && bodySimilarity(authed.body, anon.body) >= 0.95 {
 			key := "access:" + u
 			c.Finding("medium", key,
 				"Нарушение контроля доступа (ресурс доступен без авторизации)",
@@ -112,6 +124,24 @@ func (s AccessSource) Run(ctx context.Context, c *core.Collector) error {
 				c.HostID(hostOf(u)))
 			c.Evidence(key, "GET "+u+"\nwith session:    HTTP "+itoa(authed.status)+", "+itoa(len(authed.body))+" bytes\nwithout session: HTTP "+itoa(anon.status)+", "+itoa(len(anon.body))+" bytes\nbodies are the same: the resource is served without authentication.")
 			c.Flush()
+			continue
+		}
+
+		// Two-user IDOR: the resource is protected from anonymous access, yet a
+		// DIFFERENT authenticated user is served the same data — object-level
+		// authorization is missing (horizontal privilege escalation).
+		if cookieB != "" && !anonSees {
+			other := s.get(ctx, u, cookieB)
+			if other.ok && other.status == 200 && !looksLikeLoginPage(other.body) &&
+				!isCatchAll(pu, other.body) && bodySimilarity(authed.body, other.body) >= 0.95 {
+				key := "idor:" + u
+				c.Finding("high", key,
+					"IDOR: доступ к чужому объекту (горизонтальное повышение привилегий)",
+					"Защищённый ресурс одного пользователя полностью доступен другому пользователю: объектная авторизация не проверяется (IDOR).",
+					c.HostID(hostOf(u)))
+				c.Evidence(key, "GET "+u+"\nuser A session: HTTP "+itoa(authed.status)+", "+itoa(len(authed.body))+" bytes\nuser B session: HTTP "+itoa(other.status)+", "+itoa(len(other.body))+" bytes\nanonymous: denied\nuser B is served user A's data: object-level authorization is missing.")
+				c.Flush()
+			}
 		}
 	}
 	return nil

@@ -53,6 +53,8 @@ type Config struct {
 	LoginPassword  string `json:"login_password"`   // password value to submit
 	LoginUserField string `json:"login_user_field"` // username field name (default: autodetected, else "username")
 	LoginPassField string `json:"login_pass_field"` // password field name (default: autodetected, else "password")
+	LoginUsername2 string `json:"login_username2"`  // second account's username, for two-user IDOR / object-level access testing
+	LoginPassword2 string `json:"login_password2"`  // second account's password (reuses LoginURL and the field names above)
 
 	// Optional API keys (empty = source skipped, same as SecurityTrails/VirusTotal).
 	ShodanKey    string `json:"shodan_key"`
@@ -136,7 +138,7 @@ func (c *Config) Normalize() {
 		&c.FuzzWordlist, &c.StatusCodes, &c.ShodanKey, &c.CensysID, &c.CensysSecret,
 		&c.HIBPKey, &c.GitHubToken, &c.URLScanKey, &c.OTXKey, &c.TelegramToken, &c.TelegramChatID, &c.WebhookURL, &c.ProxyURL,
 		&c.AIProvider, &c.AIKey, &c.AIModel, &c.AILocalURL,
-		&c.LoginURL, &c.LoginUsername, &c.LoginUserField, &c.LoginPassField,
+		&c.LoginURL, &c.LoginUsername, &c.LoginUserField, &c.LoginPassField, &c.LoginUsername2,
 	} {
 		trim(p)
 	}

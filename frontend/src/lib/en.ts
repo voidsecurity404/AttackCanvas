@@ -195,6 +195,8 @@ export const EN: Record<string, string> = {
   "Пароль": "Password",
   "Имя поля логина (необязательно, определяется автоматически)": "Username field name (optional, autodetected)",
   "Имя поля пароля (необязательно, определяется автоматически)": "Password field name (optional, autodetected)",
+  "Второй аккаунт — логин (необязательно; для проверки IDOR между пользователями)": "Second account — username (optional; for cross-user IDOR testing)",
+  "Второй аккаунт — пароль": "Second account — password",
   "Внешняя программа (необязательно)": "External program (optional)",
   "Nuclei (если установлен в системе — дополнительные шаблоны)": "Nuclei (if installed on this system — extra templates)",
   "Уведомления (мониторинг)": "Notifications (monitoring)",

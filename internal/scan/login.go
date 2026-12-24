@@ -32,15 +32,27 @@ func (s LoginSource) Applicable(core.Target) bool { return s.Cfg.LoginURL != "" 
 
 func (s LoginSource) Run(ctx context.Context, c *core.Collector) error {
 	ctx = withScope(ctx, c)
+	if cookie, ok := s.login(ctx, c, s.Cfg.LoginUsername, s.Cfg.LoginPassword); ok {
+		c.SetAuthCookie(cookie)
+	}
+	return nil
+}
+
+// login performs one form login with the given credentials and returns the
+// resulting session cookie, or ("", false) if the login did not take. It does
+// not store the cookie on the collector — the caller decides what to do with
+// it — so it can be reused to establish a second session (two-user IDOR). The
+// caller is expected to have scoped ctx with withScope.
+func (s LoginSource) login(ctx context.Context, c *core.Collector, username, password string) (string, bool) {
 	loginURL := s.Cfg.LoginURL
 	if !inScopeURL(c, loginURL) {
 		c.Log(core.LogWarn, "вход: URL формы логина вне области сканирования — пропуск")
-		return nil
+		return "", false
 	}
 
 	jar, err := cookiejar.New(nil)
 	if err != nil {
-		return nil
+		return "", false
 	}
 	client := &http.Client{
 		Timeout:   20 * time.Second,
@@ -58,29 +70,28 @@ func (s LoginSource) Run(ctx context.Context, c *core.Collector) error {
 	form, err := s.fetchLoginForm(ctx, client, loginURL)
 	if err != nil {
 		c.Log(core.LogWarn, "вход: не удалось получить форму логина: "+err.Error())
-		return nil
+		return "", false
 	}
 
 	// 2. Fill the credentials into the form's own fields.
 	userField, passField := s.pickFields(form)
 	if passField == "" {
 		c.Log(core.LogWarn, "вход: на странице не найдено поле пароля — пропуск")
-		return nil
+		return "", false
 	}
-	form.values.Set(userField, s.Cfg.LoginUsername)
-	form.values.Set(passField, s.Cfg.LoginPassword)
+	form.values.Set(userField, username)
+	form.values.Set(passField, password)
 
 	// 3. Submit the form and read where it landed.
 	landing, finalURL, err := s.submit(ctx, client, form)
 	if err != nil {
 		c.Log(core.LogWarn, "вход: отправка формы не удалась: "+err.Error())
-		return nil
+		return "", false
 	}
 
-	// 4. Collect the session cookies the server set and hand them to the scan.
-	// Gather from the login URL, the form action, and wherever the submit finally
-	// landed (a login that redirects may set its cookie for the landing host or
-	// path), de-duplicated by name.
+	// 4. Collect the session cookies the server set. Gather from the login URL,
+	// the form action, and wherever the submit finally landed (a login that
+	// redirects may set its cookie for the landing host or path), de-duplicated.
 	seenCookie := map[string]bool{}
 	var parts []string
 	collect := func(raw string, u *url.URL) {
@@ -104,7 +115,7 @@ func (s LoginSource) Run(ctx context.Context, c *core.Collector) error {
 	collect("", finalURL)
 	if len(parts) == 0 {
 		c.Log(core.LogWarn, "вход: сервер не выдал cookie сессии — вход, вероятно, не удался")
-		return nil
+		return "", false
 	}
 	cookie := strings.Join(parts, "; ")
 
@@ -114,11 +125,10 @@ func (s LoginSource) Run(ctx context.Context, c *core.Collector) error {
 	// serving the login form at that URL even to an authenticated session.
 	if doc, perr := htmlpkg.Parse(strings.NewReader(landing)); perr == nil && hasPasswordInput(doc) {
 		c.Log(core.LogWarn, "вход: после отправки всё ещё видна форма логина — проверьте логин/пароль")
-		return nil
+		return "", false
 	}
-	c.SetAuthCookie(cookie)
 	c.Log(core.LogInfo, fmt.Sprintf("вход выполнен: сессия установлена (cookie: %d)", len(parts)))
-	return nil
+	return cookie, true
 }
 
 // loginForm is a login form found on the page: where to submit it, how, and the

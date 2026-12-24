@@ -241,6 +241,8 @@ var catalog = [][2]string{
 	{"форма логина не найдена", "login form not found"},
 	{"Нарушение контроля доступа (ресурс доступен без авторизации)", "Broken access control (resource reachable without authorization)"},
 	{"Защищённый ресурс возвращает те же данные без сессии — проверка авторизации отсутствует (forced browsing, основа IDOR).", "The protected resource returns the same data with no session — the authorization check is missing (forced browsing, the basis of IDOR)."},
+	{"IDOR: доступ к чужому объекту (горизонтальное повышение привилегий)", "IDOR: access to another user's object (horizontal privilege escalation)"},
+	{"Защищённый ресурс одного пользователя полностью доступен другому пользователю: объектная авторизация не проверяется (IDOR).", "One user's protected resource is fully accessible to another user: object-level authorization is not enforced (IDOR)."},
 	{"проверено веб-портов: %d", "web ports checked: %d"},
 	{"js-analyze: скриптов {}, эндпоинтов {}, секретов {}", "js-analyze: scripts {}, endpoints {}, secrets {}"},
 	{"Файл раскрывает структуру проекта: файлов {}.", "The file reveals the project structure: {} files."},

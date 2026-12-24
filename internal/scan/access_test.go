@@ -94,6 +94,92 @@ func TestAccessControlCatchAllNotFlagged(t *testing.T) {
 	}
 }
 
+// idorSite logs in two users (admin, bob) and serves /account/42. loginBug
+// decides whether /account/42 leaks across users: when true, any logged-in user
+// sees the same data (the IDOR); when false, only the owner does.
+func idorSite(loginBug bool) http.HandlerFunc {
+	users := map[string]string{"sadmin": "admin", "sbob": "bob"}
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		user := ""
+		if ck, err := r.Cookie("SESSION"); err == nil {
+			user = users[ck.Value]
+		}
+		switch r.URL.Path {
+		case "/login":
+			if r.Method == http.MethodPost {
+				r.ParseForm()
+				switch u, p := r.PostForm.Get("username"), r.PostForm.Get("password"); {
+				case u == "admin" && p == "adminpass":
+					http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: "sadmin", Path: "/"})
+					w.Write([]byte("<html><body>welcome admin</body></html>"))
+				case u == "bob" && p == "bobpass":
+					http.SetCookie(w, &http.Cookie{Name: "SESSION", Value: "sbob", Path: "/"})
+					w.Write([]byte("<html><body>welcome bob</body></html>"))
+				default:
+					w.Write([]byte("<html><body>bad " + loginFormHTML("tk") + "</body></html>"))
+				}
+				return
+			}
+			w.Write([]byte("<html><body>" + loginFormHTML("tk") + "</body></html>"))
+		case "/account/42":
+			switch {
+			case user == "":
+				w.Write([]byte(pad(`<html><body>please log in <input type="password" name="password"></body></html>`)))
+			case loginBug || user == "admin":
+				w.Write([]byte(pad("<html><body>account 42: balance $1000, owner admin, email a@b.c</body></html>")))
+			default:
+				w.Write([]byte(pad("<html><body>403 — account 42 is not yours, " + user + "</body></html>")))
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}
+}
+
+func idorFindings(t *testing.T, srv *httptest.Server) map[string]bool {
+	t.Helper()
+	g := graph.New()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	tg := core.ParseTarget(host)
+	c := core.NewCollector(tg, g, newLogSink(&[]string{}))
+	c.SetScope(core.NewScope(tg, true, nil))
+	c.Node(graph.NodeURL, srv.URL+"/account/42", "/account/42", map[string]any{"status": 200})
+	cfg := config.Default()
+	cfg.HTTPUserAgent = "test"
+	cfg.RateLimitPerHost = 50
+	cfg.LoginURL = srv.URL + "/login"
+	cfg.LoginUsername, cfg.LoginPassword = "admin", "adminpass"
+	cfg.LoginUsername2, cfg.LoginPassword2 = "bob", "bobpass"
+	(LoginSource{Cfg: cfg}).Run(context.Background(), c) // establish session A (admin)
+	if err := (AccessSource{Cfg: cfg}).Run(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]bool{}
+	for _, id := range c.ListByType(graph.NodeFinding) {
+		keys[id] = true
+	}
+	return keys
+}
+
+func TestTwoUserIDOR(t *testing.T) {
+	srv := httptest.NewServer(idorSite(true))
+	defer srv.Close()
+	keys := idorFindings(t, srv)
+	if !keys["idor:"+srv.URL+"/account/42"] {
+		t.Error("two-user IDOR on /account/42 was not reported")
+	}
+}
+
+func TestTwoUserIDORProperAuthz(t *testing.T) {
+	srv := httptest.NewServer(idorSite(false))
+	defer srv.Close()
+	keys := idorFindings(t, srv)
+	if keys["idor:"+srv.URL+"/account/42"] {
+		t.Error("a resource with proper per-user authorization must NOT be reported as IDOR")
+	}
+}
+
 func TestAccessControlInapplicableWithoutAuth(t *testing.T) {
 	// No login and no request headers: nothing to compare against.
 	if (AccessSource{Cfg: config.Default()}).Applicable(core.Target{}) {
