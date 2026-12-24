@@ -423,10 +423,11 @@ func kindSet(name string) map[string]bool {
 // names of submit/button fields: they are sent (many handlers only act when the
 // submit button is present) but are not themselves injection candidates.
 type htmlForm struct {
-	method string
-	action string
-	params url.Values
-	submit map[string]bool
+	method   string
+	action   string
+	params   url.Values
+	submit   map[string]bool
+	password int // count of type=password fields (a change-password form has ≥2)
 }
 
 // discoverForms fetches live pages and extracts their forms. Pages are the live
@@ -448,6 +449,9 @@ func (in *injector) discoverForms(ctx context.Context) []htmlForm {
 			continue
 		}
 		for _, f := range parseForms(page, res.body) {
+			if credentialChangeForm(f) {
+				continue // submitting it could change a password/credential (see below)
+			}
 			names := make([]string, 0, len(f.params))
 			for n := range f.params {
 				names = append(names, n)
@@ -568,6 +572,9 @@ func collectForm(pageURL string, form *htmlpkg.Node) htmlForm {
 					value = "1"
 				}
 				f.params.Set(name, value)
+				if typ == "password" {
+					f.password++
+				}
 				if typ == "submit" || typ == "button" {
 					f.submit[name] = true // sent, but not an injection candidate
 				}
@@ -579,6 +586,31 @@ func collectForm(pageURL string, form *htmlpkg.Node) htmlForm {
 	}
 	walk(form)
 	return f
+}
+
+// credentialChangeForm reports whether submitting a form would change a
+// password or credential (DVWA's CSRF "change password", a registration or
+// "set new password" form, …). Such a form, submitted even with its default
+// values, can match password/confirm fields and silently change the account's
+// password — locking the tester out of the target — so the injector must never
+// fuzz it. A plain login form (a single password field) is NOT a change form.
+func credentialChangeForm(f htmlForm) bool {
+	if f.password >= 2 {
+		return true
+	}
+	passish := 0
+	for name := range f.params {
+		n := strings.ToLower(name)
+		isPass := strings.Contains(n, "pass") || strings.Contains(n, "pwd")
+		if isPass {
+			passish++
+		}
+		if isPass && (strings.Contains(n, "new") || strings.Contains(n, "conf") ||
+			strings.Contains(n, "repeat") || strings.Contains(n, "change") || strings.Contains(n, "again")) {
+			return true
+		}
+	}
+	return passish >= 2
 }
 
 // ----------------------------------------------------------------- requests
