@@ -2,6 +2,8 @@
 // by __tests__/translations.test.ts.
 export const EN: Record<string, string> = {
   "Закрыть": "Close",
+  "Светлая тема": "Light theme",
+  "Тёмная тема": "Dark theme",
   "Найденный элемент.": "Discovered item.",
   "Активно эксплуатируется (CISA KEV)": "Actively exploited (CISA KEV)",
   "% (вероятность эксплуатации в ближайшие 30 дней)": "% (probability of exploitation in the next 30 days)",
