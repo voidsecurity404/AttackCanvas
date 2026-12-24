@@ -15,6 +15,11 @@ import (
 // enrichment runs whenever the store is available (it is a no-op without
 // discovered services).
 func Build(cfg config.Config, consent bool, store *cve.Store) []core.Source {
+	// Set the shared per-host politeness for this scan: every target-facing
+	// request is paced and backs off through it, so the scan stays well below a
+	// rate that would get the scanner blocked or look like an attack.
+	scan.ConfigureThrottle(cfg.RateLimitPerHost)
+
 	list := []core.Source{
 		recon.DNSSource{},
 		recon.DNSPolicySource{},
@@ -36,15 +41,19 @@ func Build(cfg config.Config, consent bool, store *cve.Store) []core.Source {
 	}
 	if consent {
 		list = append(list,
+			scan.LoginSource{Cfg: cfg}, // runs first: establishes a session for the rest
 			scan.NmapSource{Cfg: cfg},
 			scan.PortScanSource{Cfg: cfg},
 			scan.HTTPSource{Cfg: cfg},
 			scan.WebPortsSource{Cfg: cfg},
 			scan.RobotsSource{Cfg: cfg},
+			scan.CrawlSource{Cfg: cfg},
 			scan.FuzzSource{Cfg: cfg},
 			scan.TLSSource{Cfg: cfg},
 			scan.JARMSource{Cfg: cfg},
 			scan.WebChecksSource{Cfg: cfg},
+			scan.InjectionSource{Cfg: cfg},
+			scan.AccessSource{Cfg: cfg}, // broken access control / forced browsing (needs a session)
 			scan.TakeoverSource{Cfg: cfg},
 			scan.BuiltinChecksSource{Cfg: cfg},
 			scan.NucleiSource{Cfg: cfg}, // optional: only if external nuclei is installed

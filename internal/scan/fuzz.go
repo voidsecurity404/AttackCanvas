@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/rand"
 	"net/http"
+	neturl "net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -56,33 +57,68 @@ func (s FuzzSource) Run(ctx context.Context, c *core.Collector) error {
 		c.Log(core.LogWarn, "словарь не читается или пуст: "+sel+" — используется "+label)
 	}
 	c.Log(core.LogInfo, fmt.Sprintf("фаззинг: хостов %d × путей %d (%s)", len(bases), len(words), label))
-	// Hosts are fuzzed a few at a time. The per-host rate limit still applies to
-	// each host; one-by-one took ~2 min per host and blew the scan budget on
-	// targets with many web hosts.
-	hostSem := make(chan struct{}, fuzzHostWorkers)
-	var wg sync.WaitGroup
-	for _, base := range bases {
-		if ctx.Err() != nil {
-			break
+
+	// Recursive fuzzing: a directory we discover is fuzzed again inside, up to a
+	// depth limit, so nested paths (/admin/, then /admin/users/) are found too —
+	// like ffuf's -recursion. The shared per-host throttle paces every request,
+	// so going deeper costs time, not politeness. A global cap on how many
+	// directories we descend into keeps even a huge site bounded.
+	maxDepth := 0
+	if s.Cfg.FuzzRecursion {
+		maxDepth = s.Cfg.FuzzRecursionDepth
+		if maxDepth <= 0 {
+			maxDepth = 2
 		}
-		if !inScopeURL(c, base) {
-			continue
-		}
-		wg.Add(1)
-		hostSem <- struct{}{}
-		go func(base string) {
-			defer wg.Done()
-			defer func() { <-hostSem }()
-			s.fuzzBase(ctx, c, base, words)
-			c.Flush()
-		}(base)
 	}
-	wg.Wait()
+	seen := map[string]bool{}
+	level := bases
+	descended := 0
+	for depth := 0; depth <= maxDepth && len(level) > 0 && ctx.Err() == nil; depth++ {
+		hostSem := make(chan struct{}, fuzzHostWorkers)
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		var next []string
+		for _, base := range level {
+			if ctx.Err() != nil {
+				break
+			}
+			if seen[base] || !inScopeURL(c, base) {
+				continue
+			}
+			seen[base] = true
+			if depth > 0 {
+				descended++
+				if descended > fuzzMaxDirs {
+					c.Log(core.LogWarn, fmt.Sprintf("рекурсивный фаззинг: достигнут предел каталогов (%d), глубже не идём", fuzzMaxDirs))
+					break
+				}
+			}
+			wg.Add(1)
+			hostSem <- struct{}{}
+			go func(base string) {
+				defer wg.Done()
+				defer func() { <-hostSem }()
+				dirs := s.fuzzBase(ctx, c, base, words)
+				c.Flush()
+				if depth < maxDepth && len(dirs) > 0 {
+					mu.Lock()
+					next = append(next, dirs...)
+					mu.Unlock()
+				}
+			}(base)
+		}
+		wg.Wait()
+		level = next
+	}
 	return nil
 }
 
-// fuzzHostWorkers is how many hosts are fuzzed concurrently.
+// fuzzHostWorkers is how many hosts/directories are fuzzed concurrently.
 const fuzzHostWorkers = 4
+
+// fuzzMaxDirs caps how many discovered directories recursive fuzzing descends
+// into, so a deeply nested or wildcard site cannot explode the scan.
+const fuzzMaxDirs = 40
 
 // liveBases returns root URLs that responded to the http probe.
 func (s FuzzSource) liveBases(c *core.Collector) []string { return liveBaseURLs(c) }
@@ -107,7 +143,10 @@ var fuzzClient = &http.Client{
 	},
 }
 
-func (s FuzzSource) fuzzBase(ctx context.Context, c *core.Collector, base string, words []string) {
+// fuzzBase fuzzes one base URL and returns the directory-like paths worth
+// recursing into. Request pacing is handled by the shared per-host throttle
+// (through fuzzClient), so this only governs how many workers it spawns.
+func (s FuzzSource) fuzzBase(ctx context.Context, c *core.Collector, base string, words []string) []string {
 	// Calibrate twice against random paths to learn the soft-404 signature.
 	s1, l1, _, _ := s.probe(ctx, base+"/"+randToken())
 	s2, l2, _, _ := s.probe(ctx, base+"/"+randToken())
@@ -123,14 +162,6 @@ func (s FuzzSource) fuzzBase(ctx context.Context, c *core.Collector, base string
 	if conc <= 0 {
 		conc = 16
 	}
-	// Polite pacing: cap requests/second against this single host so the fuzzer
-	// never behaves like a DoS. 0 = internal default.
-	rate := s.Cfg.RateLimitPerHost
-	if rate <= 0 {
-		rate = 40
-	}
-	tick := time.NewTicker(time.Second / time.Duration(rate))
-	defer tick.Stop()
 
 	sem := make(chan struct{}, conc)
 	var wg sync.WaitGroup
@@ -147,11 +178,6 @@ func (s FuzzSource) fuzzBase(ctx context.Context, c *core.Collector, base string
 			defer wg.Done()
 			defer func() { <-sem }()
 			if ctx.Err() != nil {
-				return
-			}
-			select {
-			case <-tick.C:
-			case <-ctx.Done():
 				return
 			}
 			target := base + "/" + word
@@ -182,10 +208,11 @@ func (s FuzzSource) fuzzBase(ctx context.Context, c *core.Collector, base string
 	}
 	if len(hits) > threshold {
 		c.Log(core.LogWarn, fmt.Sprintf("%s → %d совпадений: похоже на wildcard/soft-404 хост, результаты скрыты", base, len(hits)))
-		return
+		return nil
 	}
 
 	baseID := graph.NodeID(graph.NodeURL, base)
+	var dirs []string
 	for _, h := range hits {
 		props := map[string]any{
 			"status": h.status, "size": h.size, "title": h.title, "source": "fuzz",
@@ -195,8 +222,48 @@ func (s FuzzSource) fuzzBase(ctx context.Context, c *core.Collector, base string
 		}
 		id := c.Node(graph.NodeURL, h.url, "/"+h.word, props)
 		c.Edge(baseID, id, "path")
+		if isDirHit(h) {
+			dirs = append(dirs, h.url)
+		}
 	}
 	c.Log(core.LogInfo, fmt.Sprintf("%s → путей: %d", base, len(hits)))
+	return dirs
+}
+
+// isDirHit reports whether a hit looks like a directory worth fuzzing inside:
+// the server redirected the path to its trailing-slash form, or the path has
+// no file extension and returned a "there's something here" status.
+func isDirHit(h fuzzHit) bool {
+	if isDirRedirect(h.url, h.location) {
+		return true
+	}
+	if h.status == 200 || h.status == 403 {
+		seg := h.word
+		if i := strings.LastIndexByte(seg, '/'); i >= 0 {
+			seg = seg[i+1:]
+		}
+		return seg != "" && !strings.Contains(seg, ".")
+	}
+	return false
+}
+
+// isDirRedirect is true when location is hitURL with a trailing slash added on
+// the same host (the classic "/foo" → "/foo/" directory redirect).
+func isDirRedirect(hitURL, location string) bool {
+	if location == "" {
+		return false
+	}
+	u, err := neturl.Parse(hitURL)
+	if err != nil {
+		return false
+	}
+	l, err := u.Parse(location)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(l.Host, u.Host) &&
+		strings.HasSuffix(l.Path, "/") &&
+		strings.TrimRight(l.Path, "/") == strings.TrimRight(u.Path, "/")
 }
 
 func tolerance(softLen int) float64 {

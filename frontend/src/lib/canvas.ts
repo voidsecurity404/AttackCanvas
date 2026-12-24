@@ -71,6 +71,7 @@ export class CanvasView {
   private matchAt = -1;
 
   private live = false; // a scan is streaming in: keep frames in place
+  private entering = new Set<string>(); // node ids that just streamed in: animate once
   private userMoved = false; // the user chose the viewport: do not re-frame it
   private wantFit = false; // asked to fit while hidden
   private wantFocus: (() => void) | null = null;
@@ -143,7 +144,14 @@ export class CanvasView {
 
   /** Merge a delta of a running scan; drawing is throttled. */
   apply(delta: graph.Delta) {
+    // Remember which nodes are genuinely new (not just updated) so they can
+    // animate in once — a node already on screen must not re-animate.
+    const fresh: string[] = [];
+    for (const n of delta?.nodes ?? []) if (n?.id && !this.g.nodes.has(n.id)) fresh.push(n.id);
     if (!this.g.apply(delta)) return;
+    // Animate in a bounded number at a time: a huge burst would be a flash, not
+    // a reveal, so above the cap we simply stop queueing entrances.
+    if (this.entering.size < 400) for (const id of fresh) this.entering.add(id);
     this.live = true;
     this.dirty = true;
     if (this.timer) return;
@@ -165,6 +173,9 @@ export class CanvasView {
     this.live = this.userMoved; // someone is reading: do not shuffle the frames
     this.settle();
     this.live = false;
+    // The scan is over: a final re-layout that brings many cards into view must
+    // not animate them all at once.
+    this.entering.clear();
   }
 
   sync(snap: graph.Delta) {
@@ -178,6 +189,7 @@ export class CanvasView {
     this.timer = undefined;
     this.g.clear();
     this.live = this.dirty = this.userMoved = false;
+    this.entering.clear(); // a reset/snapshot load is not "newly discovered"
     this.wantFocus = null;
     this.open.clear();
     this.reveal.clear();
@@ -496,6 +508,9 @@ export class CanvasView {
       el.append(lines, div("cv-title"), div("cv-far"));
       this.world.append(el);
       this.frameEls.set(f.id, (e = { el, cards: new Map() }));
+      // A brand-new host frame (holds a just-arrived node) fades in; frames
+      // re-created by scrolling hold no entering members, so they do not.
+      if (f.members.some((m) => this.entering.has(m))) fadeIn(el);
     }
     const { el } = e;
     const head = f.head ? this.g.nodes.get(f.head)! : null;
@@ -525,6 +540,11 @@ export class CanvasView {
         k.dataset.id = c.id;
         el.append(k);
         e.cards.set(c.id, k);
+        // Animate a just-discovered card in once (not on scroll re-creation).
+        if (this.entering.has(c.id)) {
+          this.entering.delete(c.id);
+          popIn(k);
+        }
       }
       k.style.transform = `translate(${c.x}px, ${c.y}px)`;
       k.style.width = c.w + "px";
@@ -773,6 +793,32 @@ function div(cls: string): HTMLDivElement {
   const e = document.createElement("div");
   e.className = cls;
   return e;
+}
+
+// reducedMotion: honour the OS "reduce motion" setting — no entrance animations.
+const reducedMotion = () =>
+  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// popIn animates a just-discovered card: a soft fade + scale-up from its own
+// centre. It animates the independent `scale` property (not `transform`), so it
+// composes with the inline `transform: translate(...)` the paint sets — if a
+// live re-layout moves the card mid-animation, it scales in place and never
+// jumps. `scale` is unsupported on a few old engines; there it simply fades.
+function popIn(el: HTMLElement) {
+  if (typeof el.animate !== "function" || reducedMotion()) return;
+  el.animate(
+    [
+      { opacity: 0, scale: "0.82" },
+      { opacity: 1, scale: "1" },
+    ],
+    { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1.08)" },
+  );
+}
+
+// fadeIn softly reveals a brand-new host frame.
+function fadeIn(el: HTMLElement) {
+  if (typeof el.animate !== "function" || reducedMotion()) return;
+  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
 }
 function setText(e: HTMLElement, s: string) {
   if (e.textContent !== s) e.textContent = s;

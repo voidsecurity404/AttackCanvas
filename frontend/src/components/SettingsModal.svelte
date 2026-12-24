@@ -8,6 +8,8 @@
   let cfg = $state<(config.Config & Record<string, any>) | null>(null);
   // extra_scope is a list; edited as one entry per line.
   let scopeText = $state("");
+  // request_headers is a list of "Name: value" lines (e.g. a session cookie).
+  let headersText = $state("");
   // fuzz_wordlist is a builtin name OR a path to the user's own file.
   const BUILTIN_LISTS = ["common", "raft-directories", "raft-files", "combo"];
   let listChoice = $state("common");
@@ -22,6 +24,7 @@
         .then((c) => {
           cfg = c as any;
           scopeText = (c.extra_scope ?? []).join("\n");
+          headersText = (c.request_headers ?? []).join("\n");
           const wl = (c.fuzz_wordlist ?? "").trim() || "common";
           listChoice = BUILTIN_LISTS.includes(wl) ? wl : "custom";
           listPath = BUILTIN_LISTS.includes(wl) ? "" : wl;
@@ -34,6 +37,7 @@
   async function save() {
     if (!cfg) return;
     cfg.extra_scope = scopeText.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+    cfg.request_headers = headersText.split(/\n/).map((s) => s.trim()).filter(Boolean);
     if (listChoice === "custom") {
       if (!listPath.trim()) {
         app.flash(tr("❌ Укажите путь к файлу своего словаря"));
@@ -83,6 +87,26 @@
         <input type="checkbox" bind:checked={cfg.fuzz_enabled} />
         {tr("Фаззинг путей (перебор путей на живых веб-хостах)")}
       </label>
+      {#if cfg.fuzz_enabled}
+        <label class="row">
+          <input type="checkbox" bind:checked={cfg.fuzz_recursion} />
+          {tr("Рекурсивный фаззинг (искать и внутри найденных каталогов)")}
+        </label>
+        {#if cfg.fuzz_recursion}
+          <label>{tr("Глубина рекурсии (1–4)")}
+            <input type="number" min="1" max="4" bind:value={cfg.fuzz_recursion_depth} /></label>
+        {/if}
+      {/if}
+      <label class="row">
+        <input type="checkbox" bind:checked={cfg.crawl} />
+        {tr("Обход сайта (переход по ссылкам для поиска страниц и параметров)")}
+      </label>
+      {#if cfg.crawl}
+        <label>{tr("Глубина обхода (1–5)")}
+          <input type="number" min="1" max="5" bind:value={cfg.crawl_depth} /></label>
+        <label>{tr("Предел страниц обхода")}
+          <input type="number" min="10" max="5000" bind:value={cfg.crawl_max_urls} /></label>
+      {/if}
       <label class="row">
         <input type="checkbox" bind:checked={cfg.subdomain_bruteforce} />
         {tr("Перебор поддоменов (DNS, 5000 имён)")}
@@ -190,6 +214,31 @@
         <input type="checkbox" bind:checked={cfg.bucket_checks} />
         {tr("Облачные бакеты (S3 / GCS / Azure): ссылки из JS/DNS + перебор имён организации")}
       </label>
+      <label class="row">
+        <input type="checkbox" bind:checked={cfg.vuln_scan} />
+        {tr("Проверка уязвимостей параметров и форм (SQLi, XSS, LFI, редирект, SSTI, CRLF, команды ОС — только при согласии)")}
+      </label>
+      <label>{tr("Заголовки запросов (по одному в строке, напр. Cookie: session=… — для сканирования за авторизацией)")}
+        <textarea rows="2" bind:value={headersText} placeholder="Cookie: PHPSESSID=…; security=low"></textarea></label>
+
+      <label>{tr("Автоматический вход — URL формы логина (необязательно; оставьте пустым, чтобы не входить)")}
+        <input type="text" bind:value={cfg.login_url} placeholder="http://site/login" /></label>
+      {#if cfg.login_url}
+        <label>{tr("Логин / имя пользователя")}
+          <input type="text" bind:value={cfg.login_username} /></label>
+        <label>{tr("Пароль")}
+          <input type="password" bind:value={cfg.login_password} /></label>
+        <label>{tr("Имя поля логина (необязательно, определяется автоматически)")}
+          <input type="text" bind:value={cfg.login_user_field} placeholder="username" /></label>
+        <label>{tr("Имя поля пароля (необязательно, определяется автоматически)")}
+          <input type="text" bind:value={cfg.login_pass_field} placeholder="password" /></label>
+        <label>{tr("Второй аккаунт — логин (необязательно; для проверки IDOR между пользователями)")}
+          <input type="text" bind:value={cfg.login_username2} /></label>
+        {#if cfg.login_username2}
+          <label>{tr("Второй аккаунт — пароль")}
+            <input type="password" bind:value={cfg.login_password2} /></label>
+        {/if}
+      {/if}
 
       <h3 class="settings-group">{tr("Внешняя программа (необязательно)")}</h3>
       <label class="row">

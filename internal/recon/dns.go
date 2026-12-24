@@ -25,6 +25,11 @@ var (
 	resolveTimeout = 10 * time.Second
 )
 
+// fqdn marks a name as complete. Otherwise the resolver also tries it with the
+// "search" domains of this computer, and their "no such name" replaces a failed
+// answer: SPF and DMARC would be reported missing when the DNS server is down.
+func fqdn(name string) string { return strings.TrimSuffix(name, ".") + "." }
+
 // DNSSource gathers DNS records for the root target and does reverse DNS.
 type DNSSource struct{}
 
@@ -66,14 +71,14 @@ func resolveHost(ctx context.Context, c *core.Collector, host string, hostType g
 func lookupRecords(ctx context.Context, c *core.Collector, domain string) {
 	domID := graph.NodeID(graph.NodeDomain, domain)
 
-	if cname, err := resolver.LookupCNAME(ctx, domain); err == nil {
+	if cname, err := resolver.LookupCNAME(ctx, fqdn(domain)); err == nil {
 		cname = strings.TrimSuffix(cname, ".")
 		if cname != "" && cname != domain {
 			id := c.Node(graph.NodeSubdomain, cname, cname, map[string]any{"via": "cname"})
 			c.Edge(domID, id, "cname")
 		}
 	}
-	if mxs, err := resolver.LookupMX(ctx, domain); err == nil {
+	if mxs, err := resolver.LookupMX(ctx, fqdn(domain)); err == nil {
 		for _, mx := range mxs {
 			h := strings.TrimSuffix(mx.Host, ".")
 			if h == "" {
@@ -83,7 +88,7 @@ func lookupRecords(ctx context.Context, c *core.Collector, domain string) {
 			c.Edge(domID, id, "mx")
 		}
 	}
-	if nss, err := resolver.LookupNS(ctx, domain); err == nil {
+	if nss, err := resolver.LookupNS(ctx, fqdn(domain)); err == nil {
 		for _, ns := range nss {
 			h := strings.TrimSuffix(ns.Host, ".")
 			if h == "" {
@@ -93,7 +98,7 @@ func lookupRecords(ctx context.Context, c *core.Collector, domain string) {
 			c.Edge(domID, id, "ns")
 		}
 	}
-	txts, err := resolver.LookupTXT(ctx, domain)
+	txts, err := resolver.LookupTXT(ctx, fqdn(domain))
 	if err != nil && !isNotFound(err) {
 		// SERVFAIL / timeout: we simply don't know — never report "SPF missing"
 		// or "DMARC missing" on a lookup failure (false positive).
@@ -131,7 +136,7 @@ func lookupDMARC(ctx context.Context, domain string) (record string, ok bool) {
 		names = append(names, "_dmarc."+org)
 	}
 	for _, name := range names {
-		recs, err := resolver.LookupTXT(ctx, name)
+		recs, err := resolver.LookupTXT(ctx, fqdn(name))
 		if err != nil && !isNotFound(err) {
 			return "", false
 		}
@@ -168,7 +173,7 @@ func checkEmailSecurity(ctx context.Context, c *core.Collector, domain, domID st
 	// api…) without MX records not having SPF is normal, not a finding.
 	isOrg := orgDomain(domain) == domain
 	hasMX := false
-	if mxs, err := resolver.LookupMX(ctx, domain); err == nil {
+	if mxs, err := resolver.LookupMX(ctx, fqdn(domain)); err == nil {
 		for _, mx := range mxs {
 			if strings.TrimSuffix(mx.Host, ".") != "" {
 				hasMX = true

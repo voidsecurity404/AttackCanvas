@@ -25,6 +25,34 @@ scan of a made-up company, in your browser, no installation.
   `.env`, `.git` and source maps; weak CORS and TLS; missing SPF, DMARC,
   MTA-STS and CAA; short DKIM keys; secrets in JavaScript; subdomain and bucket
   takeovers.
+- **Tests parameters and forms** (active, with consent): reflected XSS, SQL
+  injection (error, boolean and time-based), path traversal / LFI, open
+  redirect, server-side template injection, CRLF and OS command injection. Every
+  finding is confirmed by a differential, a file-content match or a scaling time
+  delay before it is reported — a single reflection or error string is never
+  enough — so the false-positive rate stays very low. The payloads are
+  read-only: they prove the bug without changing data. Beyond query strings and
+  HTML forms it tests **JSON request bodies** and **id-like path parameters**,
+  flags a **GraphQL** endpoint with introspection left on, and does a
+  conservative error-based **NoSQL injection** check.
+- **Logs in for you** (optional): given a login URL and credentials, it submits
+  the login form — carrying across CSRF tokens — and scans the whole site with
+  the session it gets, so authenticated areas are covered without pasting a
+  cookie by hand.
+- **Checks access control**: protected-looking resources are requested with and
+  without the session; one that returns the same data to an anonymous caller is
+  flagged as broken access control / forced browsing (the basis of IDOR).
+- **Crawls the site** from each live web root, following links and form targets
+  in scope and depth-bounded, so deep pages and their parameters are found and
+  fed to the fuzzer and the injection scanner. It skips logout links, so a scan
+  of an authenticated area (via a session cookie) keeps its session.
+- **Fuzzes paths** with SecLists wordlists and soft-404 calibration, recursively
+  descending into the directories it finds (like ffuf's `-recursion`).
+- **Stays polite**: every request to a target goes through one shared per-host
+  rate limit with random jitter and a concurrency cap, and backs off
+  automatically (honouring `Retry-After`) when a host answers `429`/`503` or
+  starts failing — so a scan is steady and slow rather than a flood that gets
+  the scanner blocked.
 - **Explains them**: every finding has a CWE and OWASP reference, a fix and the path
   from your domain to the problem; web and TLS findings also show the evidence,
   with secrets masked.

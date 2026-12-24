@@ -32,16 +32,28 @@ type lab struct {
 	base string
 }
 
-type logSink struct{ lines *[]string }
+// logSink collects log lines. Concurrent sources (recursive fuzzing fuzzes
+// several directories at once) log in parallel, so it locks — the production
+// emitter is likewise concurrency-safe.
+type logSink struct {
+	mu    *sync.Mutex
+	lines *[]string
+}
 
-func (logSink) EmitDelta(graph.Delta)    {}
-func (s logSink) EmitLog(l core.LogLine) { *s.lines = append(*s.lines, l.Message) }
+func newLogSink(lines *[]string) logSink { return logSink{mu: &sync.Mutex{}, lines: lines} }
+
+func (logSink) EmitDelta(graph.Delta) {}
+func (s logSink) EmitLog(l core.LogLine) {
+	s.mu.Lock()
+	*s.lines = append(*s.lines, l.Message)
+	s.mu.Unlock()
+}
 
 func newLab(t *testing.T, h http.HandlerFunc) lab {
 	t.Helper()
 	l := lab{t: t, g: graph.New(), logs: &[]string{}}
 	tg := core.ParseTarget("127.0.0.1")
-	l.c = core.NewCollector(tg, l.g, logSink{l.logs})
+	l.c = core.NewCollector(tg, l.g, newLogSink(l.logs))
 	l.c.SetScope(core.NewScope(tg, true, nil))
 	l.c.Node(graph.NodeIP, tg.IP, tg.IP, map[string]any{"root": true})
 	if h != nil {

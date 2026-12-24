@@ -19,11 +19,16 @@ type Config struct {
 	NVDKey            string `json:"nvd_key"` // optional, raises NVD rate limit
 
 	// Scan behaviour.
-	NmapArgs      string `json:"nmap_args"` // extra nmap flags; sane default if empty
-	HTTPUserAgent string `json:"http_user_agent"`
-	MaxConcurrent int    `json:"max_concurrent"` // worker pool size
-	FuzzEnabled   bool   `json:"fuzz_enabled"`   // content/path fuzzing of live web hosts
-	FuzzWordlist  string `json:"fuzz_wordlist"`  // builtin name (common|raft-directories|raft-files|combo) or a file path
+	NmapArgs           string `json:"nmap_args"` // extra nmap flags; sane default if empty
+	HTTPUserAgent      string `json:"http_user_agent"`
+	MaxConcurrent      int    `json:"max_concurrent"`       // worker pool size
+	FuzzEnabled        bool   `json:"fuzz_enabled"`         // content/path fuzzing of live web hosts
+	FuzzWordlist       string `json:"fuzz_wordlist"`        // builtin name (common|raft-directories|raft-files|combo) or a file path
+	FuzzRecursion      bool   `json:"fuzz_recursion"`       // fuzz inside discovered directories too (ffuf -recursion)
+	FuzzRecursionDepth int    `json:"fuzz_recursion_depth"` // how many directory levels deep to recurse (default 2)
+	Crawl              bool   `json:"crawl"`                // follow links and form targets of live web roots to discover pages and parameters
+	CrawlDepth         int    `json:"crawl_depth"`          // how many link levels deep the crawler follows (default 2)
+	CrawlMaxURLs       int    `json:"crawl_max_urls"`       // the most pages the crawler will fetch per scan (default 200)
 
 	SubdomainBruteforce   bool `json:"subdomain_bruteforce"`   // DNS brute-force of common subdomains
 	SubdomainPermutations bool `json:"subdomain_permutations"` // resolve variations of found subdomains (api → api-dev)
@@ -39,6 +44,17 @@ type Config struct {
 	ScopeStrict      bool     `json:"scope_strict"`        // active probing only against in-scope hosts
 	ExtraScope       []string `json:"extra_scope"`         // extra in-scope domains / CIDRs
 	RateLimitPerHost int      `json:"rate_limit_per_host"` // max requests/sec per host for fuzz/brute; 0 = internal default
+	RequestHeaders   []string `json:"request_headers"`     // extra request headers ("Name: value"), e.g. a session Cookie, for scanning authenticated areas
+
+	// Automatic form login: when LoginURL and credentials are set, the scanner
+	// logs in first and carries the resulting session cookie through the scan.
+	LoginURL       string `json:"login_url"`        // URL of the login form (GET fetches it, POST submits it)
+	LoginUsername  string `json:"login_username"`   // username/email value to submit
+	LoginPassword  string `json:"login_password"`   // password value to submit
+	LoginUserField string `json:"login_user_field"` // username field name (default: autodetected, else "username")
+	LoginPassField string `json:"login_pass_field"` // password field name (default: autodetected, else "password")
+	LoginUsername2 string `json:"login_username2"`  // second account's username, for two-user IDOR / object-level access testing
+	LoginPassword2 string `json:"login_password2"`  // second account's password (reuses LoginURL and the field names above)
 
 	// Optional API keys (empty = source skipped, same as SecurityTrails/VirusTotal).
 	ShodanKey    string `json:"shodan_key"`
@@ -71,16 +87,22 @@ type Config struct {
 	JARM          bool   `json:"jarm"`           // JARM fingerprint of TLS servers (10 handshakes per endpoint)
 	Nuclei        bool   `json:"nuclei"`         // ALSO run external ProjectDiscovery nuclei, if installed
 	BucketChecks  bool   `json:"bucket_checks"`  // look for the target's S3/GCS/Azure buckets (active, needs consent)
+	VulnScan      bool   `json:"vuln_scan"`      // active injection testing of parameters/forms (SQLi, XSS, LFI, redirect, SSTI, CRLF, cmd injection)
 }
 
 // Default returns a config with safe defaults for first run.
 func Default() Config {
 	return Config{
-		NmapArgs:      "-sV -T4 --top-ports 1000",
-		HTTPUserAgent: "AttackCanvas/0.1 (+recon)",
-		MaxConcurrent: 16,
-		FuzzEnabled:   true,
-		FuzzWordlist:  "common",
+		NmapArgs:           "-sV -T4 --top-ports 1000",
+		HTTPUserAgent:      "AttackCanvas/0.1 (+recon)",
+		MaxConcurrent:      16,
+		FuzzEnabled:        true,
+		FuzzWordlist:       "common",
+		FuzzRecursion:      true,
+		FuzzRecursionDepth: 2,
+		Crawl:              true,
+		CrawlDepth:         2,
+		CrawlMaxURLs:       200,
 
 		SubdomainBruteforce:   true,
 		SubdomainPermutations: true,
@@ -97,6 +119,7 @@ func Default() Config {
 		FaviconHash:   true,
 		JARM:          true,
 		BucketChecks:  true,
+		VulnScan:      true,
 	}
 }
 
@@ -115,6 +138,7 @@ func (c *Config) Normalize() {
 		&c.FuzzWordlist, &c.StatusCodes, &c.ShodanKey, &c.CensysID, &c.CensysSecret,
 		&c.HIBPKey, &c.GitHubToken, &c.URLScanKey, &c.OTXKey, &c.TelegramToken, &c.TelegramChatID, &c.WebhookURL, &c.ProxyURL,
 		&c.AIProvider, &c.AIKey, &c.AIModel, &c.AILocalURL,
+		&c.LoginURL, &c.LoginUsername, &c.LoginUserField, &c.LoginPassField, &c.LoginUsername2,
 	} {
 		trim(p)
 	}
@@ -136,6 +160,24 @@ func (c *Config) Normalize() {
 	}
 	if c.RateLimitPerHost < 0 {
 		c.RateLimitPerHost = 0
+	}
+	switch {
+	case c.FuzzRecursionDepth <= 0:
+		c.FuzzRecursionDepth = d.FuzzRecursionDepth
+	case c.FuzzRecursionDepth > 4:
+		c.FuzzRecursionDepth = 4 // deeper than this is rarely useful and costly
+	}
+	switch {
+	case c.CrawlDepth <= 0:
+		c.CrawlDepth = d.CrawlDepth
+	case c.CrawlDepth > 5:
+		c.CrawlDepth = 5 // deeper crawls explode in size for little extra coverage
+	}
+	switch {
+	case c.CrawlMaxURLs <= 0:
+		c.CrawlMaxURLs = d.CrawlMaxURLs
+	case c.CrawlMaxURLs > 5000:
+		c.CrawlMaxURLs = 5000 // a hard ceiling so a crawl can never run away
 	}
 	seen := map[string]bool{}
 	scope := make([]string, 0, len(c.ExtraScope))
@@ -204,6 +246,15 @@ func Load() (Config, error) {
 		}
 		if _, ok := raw["bucket_checks"]; !ok {
 			cfg.BucketChecks = d.BucketChecks
+		}
+		if _, ok := raw["vuln_scan"]; !ok {
+			cfg.VulnScan = d.VulnScan
+		}
+		if _, ok := raw["fuzz_recursion"]; !ok {
+			cfg.FuzzRecursion = d.FuzzRecursion
+		}
+		if _, ok := raw["crawl"]; !ok {
+			cfg.Crawl = d.Crawl
 		}
 	}
 	cfg.Normalize()

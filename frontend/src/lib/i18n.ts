@@ -66,7 +66,7 @@ const RELATIONS: Record<string, string> = {
   param: tr("параметр"), script: tr("скрипт"), ns: "NS", mx: "MX", cname: "CNAME", ptr: "PTR", san: "SAN", url: "URL",
   hosts: tr("размещает"), github_mention: tr("упоминание на GitHub"), passive_dns: tr("пассивный DNS"),
   archived: tr("из архива"), references: tr("ссылается на"), endpoint: tr("эндпоинт"),
-  robots: tr("из robots.txt"), sitemap: tr("из sitemap"),
+  robots: tr("из robots.txt"), sitemap: tr("из sitemap"), link: tr("ссылка"),
 };
 /** Display name of an edge ("has_port" → "порт"); unknown ones as they are. */
 export const relName = (r: string) => RELATIONS[r] ?? r;

@@ -33,7 +33,7 @@ func inDomain(host, domain string) bool {
 
 func (s AXFRSource) Run(ctx context.Context, c *core.Collector) error {
 	domain := c.Target.Domain
-	nss, err := resolver.LookupNS(ctx, domain)
+	nss, err := resolver.LookupNS(ctx, fqdn(domain))
 	if err != nil || len(nss) == 0 {
 		return nil
 	}

@@ -45,6 +45,10 @@ type Collector struct {
 	// Shared (by pointer) between every source's collector.
 	resolved *resolvedSet
 
+	// auth carries a session cookie obtained by the login step, shared (by
+	// pointer) with every source's collector so later stages scan authenticated.
+	auth *authState
+
 	mu      sync.Mutex
 	pending graph.Delta
 
@@ -105,7 +109,7 @@ func (c *Collector) added() (int, int) {
 
 // NewCollector creates a collector bound to a graph and emitter.
 func NewCollector(t Target, g *graph.Graph, em Emitter) *Collector {
-	return &Collector{Target: t, g: g, em: em, resolved: newResolvedSet()}
+	return &Collector{Target: t, g: g, em: em, resolved: newResolvedSet(), auth: &authState{}}
 }
 
 // SetScope sets the active-probing allowlist.
@@ -167,7 +171,34 @@ func (c *Collector) MarkResolved(host, ip string) {
 
 // forSource returns a shallow copy tagged with a source name for logging.
 func (c *Collector) forSource(name string) *Collector {
-	return &Collector{Target: c.Target, g: c.g, em: c.em, name: name, scope: c.scope, resolved: c.resolved}
+	return &Collector{Target: c.Target, g: c.g, em: c.em, name: name, scope: c.scope, resolved: c.resolved, auth: c.auth}
+}
+
+// authState is the session cookie the login step obtained, shared across every
+// source's collector so later stages can scan an authenticated area.
+type authState struct {
+	mu     sync.Mutex
+	cookie string
+}
+
+// SetAuthCookie records a session Cookie header value for the rest of the scan.
+func (c *Collector) SetAuthCookie(cookie string) {
+	if c.auth == nil {
+		return
+	}
+	c.auth.mu.Lock()
+	c.auth.cookie = cookie
+	c.auth.mu.Unlock()
+}
+
+// AuthCookie returns the session Cookie header value, or "" if login is not in use.
+func (c *Collector) AuthCookie() string {
+	if c.auth == nil {
+		return ""
+	}
+	c.auth.mu.Lock()
+	defer c.auth.mu.Unlock()
+	return c.auth.cookie
 }
 
 // Node adds or merges a node and buffers it for the UI. It returns the id so
