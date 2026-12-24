@@ -76,6 +76,24 @@ func TestAccessControlBrokenAndProtected(t *testing.T) {
 	}
 }
 
+// TestAccessControlCatchAllNotFlagged guards against the single-page-app / soft
+// 404 false positive: a host that returns the same 200 page for every path
+// (including a definitely-absent one) must not be reported as broken access
+// control just because the authenticated and anonymous bodies happen to match.
+func TestAccessControlCatchAllNotFlagged(t *testing.T) {
+	shell := pad("<html><body>app shell — data is loaded later via an API call</body></html>")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(shell)) // same page for any path, with or without a session
+	}))
+	defer srv.Close()
+
+	keys := accessFindings(t, srv, []string{srv.URL + "/account/42"})
+	if keys["access:"+srv.URL+"/account/42"] {
+		t.Error("a catch-all/SPA host must NOT be reported as broken access control")
+	}
+}
+
 func TestAccessControlInapplicableWithoutAuth(t *testing.T) {
 	// No login and no request headers: nothing to compare against.
 	if (AccessSource{Cfg: config.Default()}).Applicable(core.Target{}) {

@@ -10,7 +10,9 @@ import (
 // match that was NOT in the baseline page is strong evidence that a payload
 // with query-operator characters reached a NoSQL query builder unescaped.
 var nosqlErrors = map[string]*regexp.Regexp{
-	"MongoDB":  regexp.MustCompile(`(?i)MongoError|MongoServerError|MongoParseError|BSONError|BSONTypeError|E11000 duplicate key|errmsg|\bunknown operator\b|\$where|com\.mongodb|pymongo\.errors|MongoNetworkError`),
+	// Note: no bare "errmsg" token — it appears in countless non-Mongo JSON error
+	// bodies and would turn any generic error into a false "critical" finding.
+	"MongoDB":  regexp.MustCompile(`(?i)MongoError|MongoServerError|MongoParseError|BSONError|BSONTypeError|E11000 duplicate key|\bunknown operator\b|\$where|com\.mongodb|pymongo\.errors|MongoNetworkError`),
 	"Mongoose": regexp.MustCompile(`(?i)ValidatorError|CastError|Mongoose|StrictModeError`),
 	"CouchDB":  regexp.MustCompile(`(?i)\bbad_request\b.*couch|\{"error":"(?:bad_request|query_parse_error)"`),
 	"Redis":    regexp.MustCompile(`(?i)WRONGTYPE Operation|ERR unknown command|NOAUTH Authentication required`),

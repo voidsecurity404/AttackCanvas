@@ -159,3 +159,24 @@ func TestInjectNoSQLi(t *testing.T) {
 		t.Error("a NoSQL error was mis-reported as SQL injection")
 	}
 }
+
+// TestInjectNoSQLiNoFalsePositiveOnErrmsg guards against a generic JSON error
+// body (one that merely contains "errmsg") being mis-reported as a critical
+// NoSQL injection. An ordinary REST API that rejects odd input with such a
+// payload-independent error must produce no finding.
+func TestInjectNoSQLiNoFalsePositiveOnErrmsg(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("q") != "1" { // any non-default input → a generic error
+			w.Write([]byte(`{"errmsg":"invalid query parameter","status":"error"}`))
+			return
+		}
+		w.Write([]byte(`{"ok":true,"result":"hello"}`))
+	}))
+	defer srv.Close()
+
+	kinds := apiLab(t, srv, srv.URL+"/search?q=1", map[string]any{"status": 200})
+	if kinds["nosqli"] {
+		t.Error("a generic JSON error containing \"errmsg\" must NOT be reported as NoSQL injection")
+	}
+}

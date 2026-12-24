@@ -50,6 +50,25 @@ func (s AccessSource) Run(ctx context.Context, c *core.Collector) error {
 	}
 
 	seen := map[string]bool{}
+	// A host that serves the same 200 page for any path (a single-page-app shell
+	// or a soft 404) would make every protected-looking URL appear "accessible
+	// without a session". catchAllBody fetches, once per host, what a
+	// definitely-absent path returns anonymously; a resource whose anonymous body
+	// merely matches that catch-all page is not a real finding.
+	controlBody := map[string]string{}
+	controlDone := map[string]bool{}
+	catchAllBody := func(pu *url.URL) (string, bool) {
+		h := pu.Host
+		if !controlDone[h] {
+			controlDone[h] = true
+			ctrl := s.get(ctx, pu.Scheme+"://"+pu.Host+"/attackcanvas-absent-"+randAlnum(10), "")
+			if ctrl.ok && ctrl.status == 200 && len(ctrl.body) >= 128 {
+				controlBody[h] = ctrl.body
+			}
+		}
+		b := controlBody[h]
+		return b, b != ""
+	}
 	tested := 0
 	for _, u := range c.ListByType(graph.NodeURL) {
 		if ctx.Err() != nil || tested >= accessMaxResources {
@@ -81,6 +100,9 @@ func (s AccessSource) Run(ctx context.Context, c *core.Collector) error {
 		anon := s.get(ctx, u, "")
 		if !anon.ok || anon.status != 200 || looksLikeLoginPage(anon.body) {
 			continue // properly protected: anon is redirected/denied/sent to login
+		}
+		if ctrl, ok := catchAllBody(pu); ok && bodySimilarity(anon.body, ctrl) >= 0.95 {
+			continue // the host serves this very page for any path: not a real finding
 		}
 		if bodySimilarity(authed.body, anon.body) >= 0.95 {
 			key := "access:" + u
