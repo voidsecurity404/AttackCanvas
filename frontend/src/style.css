@@ -868,6 +868,9 @@ html[data-theme="light"] .tag-btn.on.tag-fp { color: #334155; background: #e2e8f
 html[data-theme="light"] .nextstep { background: #f8fafc; }
 html[data-theme="light"] .ns-head { background: #eef2f7; }
 html[data-theme="light"] .bar { background: #e2e8f0; }
+/* On a white card the risk score must mix toward dark ink, not white, or a
+   lighter severity level (medium/low) would be nearly invisible. */
+html[data-theme="light"] .score-num { color: color-mix(in srgb, var(--lv) 72%, #0f172a); }
 html[data-theme="light"] .finding.open { border-color: #cbd5e1; }
 html[data-theme="light"] .palette { border-color: #e2e8f0; }
 html[data-theme="light"] .palette li.at button,
@@ -881,14 +884,12 @@ html[data-theme="light"] .cv-over text { fill: #0f172a; }
 html[data-theme="light"] .cv-frame { border-color: #e2e8f0; background: rgba(255, 255, 255, 0.85); }
 html[data-theme="light"] .cv-title { color: #334155; }
 html[data-theme="light"] .cv-far { color: #0f172a; }
-html[data-theme="light"] .cv-card {
-  background: #ffffff; border-color: #e2e8f0;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
-}
-html[data-theme="light"] .cv-card:hover {
-  background: #f8fafc; border-color: #94a3b8;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
-}
+/* Only background + border here: never box-shadow. The depth shadow comes from
+   the base .cv-card rule; setting box-shadow here would outrank the state rings
+   (crit, kev, added, tag, on — each one class less specific) and silently erase
+   the critical-node glow and tag outlines in light mode. */
+html[data-theme="light"] .cv-card { background: #ffffff; border-color: #e2e8f0; }
+html[data-theme="light"] .cv-card:hover { background: #f8fafc; border-color: #94a3b8; }
 html[data-theme="light"] .cv-card.big { background: #f1f5f9; }
 html[data-theme="light"] .cv-more { color: #0369a1; border-color: #cbd5e1; }
 html[data-theme="light"] .cv-card.added { background: #dcfce7; }
