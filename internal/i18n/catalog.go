@@ -388,6 +388,8 @@ var catalog = [][2]string{
 
 	// --- active vulnerability scanning (SQLi, XSS, LFI, redirect, SSTI, CRLF, cmd injection)
 	{"Отражённый XSS ({})", "Reflected XSS ({})"},
+	{"Хранимый XSS", "Stored XSS"},
+	{"Значение параметра «{}» сохраняется и позже отдаётся на странице без экранирования — внедрённый скрипт выполнится у каждого, кто её откроет.", "The «{}» parameter's value is stored and later served on a page without escaping — the injected script runs for everyone who opens it."},
 	{"SQL-инъекция (ошибка базы данных: {})", "SQL injection (database error: {})"},
 	{"NoSQL-инъекция (ошибка базы данных: {})", "NoSQL injection (database error: {})"},
 	{"Параметр «{}» попадает в запрос NoSQL без экранирования: оператор/кавычка вызвали ошибку движка, которой нет на обычной странице.", "The «{}» parameter reaches a NoSQL query without escaping: an operator/quote triggered an engine error that the normal page does not show."},

@@ -89,8 +89,68 @@ func (s InjectionSource) Run(ctx context.Context, c *core.Collector) error {
 		}(cand)
 	}
 	wg.Wait()
+	// Stored/second-order XSS is a whole-site pass, not a per-candidate one, so
+	// it runs after the parameter tests finish.
+	if ctx.Err() == nil && !in.overBudget() {
+		in.checkStoredXSS(ctx, cands)
+		c.Flush()
+	}
 	c.Log(core.LogInfo, fmt.Sprintf("проверка уязвимостей: отправлено запросов %d", in.requests.Load()))
 	return nil
+}
+
+// checkStoredXSS confirms stored (persistent / second-order) XSS. It seeds each
+// form/query parameter with a unique, complete script tag, then re-fetches the
+// site's pages and reports a parameter whose exact tag comes back UNENCODED on
+// any page. Because the pages are fetched fresh (the marker is not in their
+// request), a value that is merely reflected in its own response can never
+// match — only a value that was actually stored and served — so this never
+// double-counts a reflected XSS and never fires on a coincidence.
+func (in *injector) checkStoredXSS(ctx context.Context, cands []injCandidate) {
+	type seed struct {
+		cand  injCandidate
+		proof string
+	}
+	var seeds []seed
+	for _, cand := range cands {
+		if cand.enc != encForm {
+			continue
+		}
+		if ctx.Err() != nil || in.overBudget() {
+			break
+		}
+		payload := "<svg onload=alert(sx" + randAlnum(10) + ")>"
+		if res := in.send(ctx, cand, payload); res.ok {
+			seeds = append(seeds, seed{cand, payload})
+		}
+	}
+	if len(seeds) == 0 {
+		return
+	}
+
+	reported := make([]bool, len(seeds))
+	for _, page := range in.candidatePages(injFormPages) {
+		if ctx.Err() != nil || in.overBudget() {
+			break
+		}
+		res := in.get(ctx, page)
+		if !res.ok {
+			continue
+		}
+		if ct := strings.ToLower(res.header.Get("Content-Type")); ct != "" && !strings.Contains(ct, "html") {
+			continue
+		}
+		for i := range seeds {
+			if reported[i] || !strings.Contains(res.body, seeds[i].proof) {
+				continue
+			}
+			reported[i] = true
+			in.report(seeds[i].cand, "xss-stored", "high",
+				"Хранимый XSS",
+				"Значение параметра «"+seeds[i].cand.test+"» сохраняется и позже отдаётся на странице без экранирования — внедрённый скрипт выполнится у каждого, кто её откроет.",
+				"stored via "+seeds[i].cand.method+" "+seeds[i].cand.action+" ("+seeds[i].cand.test+")\nsurfaced unencoded at: "+page+"\n"+reflectionSnippet(res.body, seeds[i].proof))
+		}
+	}
 }
 
 // injector carries the shared state of one run.
@@ -372,27 +432,7 @@ type htmlForm struct {
 // discoverForms fetches live pages and extracts their forms. Pages are the live
 // web roots plus a capped number of discovered same-scope HTML pages.
 func (in *injector) discoverForms(ctx context.Context) []htmlForm {
-	pages := liveBaseURLs(in.c)
-	for _, u := range in.c.ListByType(graph.NodeURL) {
-		if len(pages) >= injFormPages {
-			break
-		}
-		n, ok := in.c.GetNode(graph.NodeURL, u)
-		if !ok {
-			continue
-		}
-		if archived, _ := n.Props["archived"].(bool); archived {
-			continue
-		}
-		if _, hasStatus := n.Props["status"]; !hasStatus {
-			continue
-		}
-		pu, err := url.Parse(u)
-		if err != nil || pu.RawQuery != "" || !looksLikePage(pu.Path) {
-			continue
-		}
-		pages = append(pages, u)
-	}
+	pages := in.candidatePages(injFormPages)
 
 	seen := map[string]bool{}
 	var forms []htmlForm
@@ -422,6 +462,33 @@ func (in *injector) discoverForms(ctx context.Context) []htmlForm {
 		}
 	}
 	return forms
+}
+
+// candidatePages returns the live web roots plus a capped number of discovered,
+// same-scope, parameter-free pages that look like HTML (not static assets).
+func (in *injector) candidatePages(limit int) []string {
+	pages := liveBaseURLs(in.c)
+	for _, u := range in.c.ListByType(graph.NodeURL) {
+		if len(pages) >= limit {
+			break
+		}
+		n, ok := in.c.GetNode(graph.NodeURL, u)
+		if !ok {
+			continue
+		}
+		if archived, _ := n.Props["archived"].(bool); archived {
+			continue
+		}
+		if _, hasStatus := n.Props["status"]; !hasStatus {
+			continue
+		}
+		pu, err := url.Parse(u)
+		if err != nil || pu.RawQuery != "" || !looksLikePage(pu.Path) {
+			continue
+		}
+		pages = append(pages, u)
+	}
+	return pages
 }
 
 // looksLikePage reports whether a path is a fetchable HTML page rather than a
