@@ -395,6 +395,8 @@ var catalog = [][2]string{
 	{"Параметр «{}» принимает операторы NoSQL: условие «$ne» (совпадает со всем) и «$eq» (ни с чем) дают разные ответы, и это воспроизводится — возможен обход фильтра или аутентификации.", "The «{}» parameter accepts NoSQL operators: a «$ne» condition (matches everything) and a «$eq» condition (matches nothing) return different, reproducible responses — a filter or authentication bypass is possible."},
 	{"GraphQL: включена интроспекция", "GraphQL: introspection enabled"},
 	{"Эндпоинт GraphQL отвечает на запрос интроспекции и раскрывает всю схему API — типы, поля, запросы и мутации. В продакшене интроспекцию следует отключить.", "The GraphQL endpoint answers an introspection query and exposes the whole API schema — types, fields, queries and mutations. Introspection should be disabled in production."},
+	{"GraphQL: инъекция в аргумент (ошибка базы: {})", "GraphQL: argument injection (database error: {})"},
+	{"Аргумент «{}» поля «{}» GraphQL попадает в запрос к базе данных без экранирования: полезная нагрузка вызвала ошибку, которой нет при обычном запросе.", "The «{}» argument of GraphQL field «{}» reaches a database query without escaping: the payload triggered an error that a normal request does not."},
 	{"SQL-инъекция (булева, шаблон: {})", "SQL injection (boolean-based, pattern: {})"},
 	{"SQL-инъекция (слепая, по времени: {})", "SQL injection (blind, time-based: {})"},
 	{"Обход каталога / чтение файлов (LFI)", "Path traversal / arbitrary file read (LFI)"},

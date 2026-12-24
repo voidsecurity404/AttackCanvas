@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -114,6 +115,37 @@ func TestInjectGraphQLIntrospection(t *testing.T) {
 	kinds := apiLab(t, srv, srv.URL, map[string]any{"status": 200})
 	if !kinds["graphql"] {
 		t.Error("GraphQL introspection endpoint was not detected")
+	}
+}
+
+// TestInjectGraphQLArgInjection proves error-based injection into a GraphQL
+// query argument: with introspection on, the scanner reads the schema, finds a
+// String argument, and a broken quote makes the resolver emit a database error.
+func TestInjectGraphQLArgInjection(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		body, _ := io.ReadAll(r.Body)
+		q := string(body)
+		switch {
+		case strings.Contains(q, "args"): // schema: one query field with a String arg
+			w.Write([]byte(`{"data":{"__schema":{"queryType":{"fields":[{"name":"user","args":[{"name":"name","type":{"kind":"SCALAR","name":"String","ofType":null}}]}]}}}}`))
+		case strings.Contains(q, "user("):
+			if strings.Contains(q, "'") { // the broken quote reached a SQL backend
+				w.Write([]byte(`{"errors":[{"message":"You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version near"}]}`))
+				return
+			}
+			w.Write([]byte(`{"data":{"user":{"__typename":"User"}}}`))
+		case strings.Contains(q, "__schema"): // introspection enabled
+			w.Write([]byte(`{"data":{"__schema":{"queryType":{"name":"Query"}}}}`))
+		default:
+			w.Write([]byte(`{"data":{}}`))
+		}
+	}))
+	defer srv.Close()
+
+	kinds := apiLab(t, srv, srv.URL, map[string]any{"status": 200})
+	if !kinds["graphql-inject"] {
+		t.Error("GraphQL argument injection was not detected")
 	}
 }
 

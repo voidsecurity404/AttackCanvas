@@ -3,6 +3,8 @@ package scan
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -60,9 +62,135 @@ func (in *injector) checkGraphQL(ctx context.Context) {
 				"GraphQL: включена интроспекция",
 				"Эндпоинт GraphQL отвечает на запрос интроспекции и раскрывает всю схему API — типы, поля, запросы и мутации. В продакшене интроспекцию следует отключить.",
 				"POST "+e+"\nbody: "+introspectionQuery+"\nresponse contains \"__schema\": introspection is enabled.")
+			// With the schema in hand, test string arguments for injection.
+			in.graphQLInjectArgs(ctx, e)
 		}
 	}
 	in.c.Flush()
+}
+
+// GraphQL introspection shapes, enough to read query fields and their argument
+// types.
+type gqlType struct {
+	Kind   string   `json:"kind"`
+	Name   string   `json:"name"`
+	OfType *gqlType `json:"ofType"`
+}
+
+type gqlField struct {
+	Name string `json:"name"`
+	Args []struct {
+		Name string  `json:"name"`
+		Type gqlType `json:"type"`
+	} `json:"args"`
+}
+
+// fieldsQuery reads the query type's fields and their argument types.
+const fieldsQuery = `{"query":"{__schema{queryType{fields{name args{name type{kind name ofType{kind name ofType{kind name}}}}}}}}"}`
+
+// scalarName unwraps NON_NULL/LIST wrappers and returns the base scalar's name.
+func scalarName(t gqlType) string {
+	for i := 0; i < 5; i++ {
+		if t.Kind == "SCALAR" {
+			return t.Name
+		}
+		if t.OfType == nil {
+			return ""
+		}
+		t = *t.OfType
+	}
+	return ""
+}
+
+// graphQLInjectArgs confirms injection into a GraphQL query argument the only
+// safe way: error-based. For each query field that takes a String/ID argument,
+// it sends a benign value and a broken-quote value and reports only when the
+// broken quote makes the server emit a database error the benign value did not.
+// It never fabricates a finding from a GraphQL validation error.
+func (in *injector) graphQLInjectArgs(ctx context.Context, endpoint string) {
+	res := in.gqlPost(ctx, endpoint, fieldsQuery)
+	if !res.ok || res.status != 200 {
+		return
+	}
+	var parsed struct {
+		Data struct {
+			Schema struct {
+				QueryType struct {
+					Fields []gqlField `json:"fields"`
+				} `json:"queryType"`
+			} `json:"__schema"`
+		} `json:"data"`
+	}
+	if json.Unmarshal([]byte(res.body), &parsed) != nil {
+		return
+	}
+
+	const maxFields = 6
+	checked := 0
+	for _, f := range parsed.Data.Schema.QueryType.Fields {
+		if ctx.Err() != nil || in.overBudget() || checked >= maxFields {
+			return
+		}
+		// First String/ID argument of this field.
+		argName := ""
+		for _, a := range f.Args {
+			if s := scalarName(a.Type); s == "String" || s == "ID" {
+				argName = a.Name
+				break
+			}
+		}
+		if argName == "" {
+			continue
+		}
+		checked++
+
+		base := in.gqlPost(ctx, endpoint, gqlArgQuery(f.Name, argName, "acx"+randAlnum(6)))
+		if !base.ok || dbErrorKind(base.body) != "" || nosqlErrorKind(base.body) != "" {
+			continue // can't tell an injected error from a pre-existing one
+		}
+		for _, suffix := range []string{"'", "`", "')"} {
+			if ctx.Err() != nil || in.overBudget() {
+				return
+			}
+			bad := in.gqlPost(ctx, endpoint, gqlArgQuery(f.Name, argName, "acx"+randAlnum(6)+suffix))
+			if !bad.ok {
+				continue
+			}
+			engine := dbErrorKind(bad.body)
+			if engine == "" {
+				engine = nosqlErrorKind(bad.body)
+			}
+			if engine != "" {
+				cand := injCandidate{method: "POST", action: endpoint, test: f.Name + "." + argName, enc: encJSON}
+				in.report(cand, "graphql-inject", "critical",
+					"GraphQL: инъекция в аргумент (ошибка базы: "+engine+")",
+					"Аргумент «"+argName+"» поля «"+f.Name+"» GraphQL попадает в запрос к базе данных без экранирования: полезная нагрузка вызвала ошибку, которой нет при обычном запросе.",
+					"POST "+endpoint+"\n"+gqlArgQuery(f.Name, argName, "…"+suffix)+"\n\nengine: "+engine+"\n"+firstLine(bad.body))
+				break
+			}
+		}
+	}
+}
+
+// gqlArgQuery builds a JSON GraphQL request body that calls field(arg: "value")
+// and selects __typename. value is placed inside a GraphQL string literal.
+func gqlArgQuery(field, arg, value string) string {
+	q := fmt.Sprintf("{ %s(%s: %q) { __typename } }", field, arg, value)
+	body, err := json.Marshal(map[string]string{"query": q})
+	if err != nil {
+		return `{"query":""}`
+	}
+	return string(body)
+}
+
+// gqlPost sends a JSON GraphQL request body to the endpoint.
+func (in *injector) gqlPost(ctx context.Context, endpoint, body string) injResult {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader([]byte(body)))
+	if err != nil {
+		return injResult{}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return in.do(ctx, req)
 }
 
 // graphQLIntrospects reports whether the endpoint honours an introspection
