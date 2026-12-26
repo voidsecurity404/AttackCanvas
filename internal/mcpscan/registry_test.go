@@ -156,6 +156,27 @@ func TestUnknownIDReturnsFalse(t *testing.T) {
 	}
 }
 
+func TestCloseCancelsRunningScan(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	release := make(chan struct{})
+	defer close(release)
+	r := New(config.Default(), nil, buildStub(&stubSource{name: "s", release: release}))
+
+	id, _ := r.Start("a.com", "", false, nil)
+	waitStatus(t, r, id, Running)
+
+	done := make(chan struct{})
+	go func() { r.Close(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Close did not return: it must cancel the in-flight scan")
+	}
+	if st, _ := r.Status(id); st.Status != Cancelled {
+		t.Fatalf("status after Close = %q, want cancelled", st.Status)
+	}
+}
+
 func TestCancelStopsScan(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	release := make(chan struct{})

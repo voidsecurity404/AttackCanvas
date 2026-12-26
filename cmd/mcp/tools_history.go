@@ -64,7 +64,13 @@ func registerHistoryTools(s *mcp.Server, reg *mcpscan.Registry) {
 		st, _ := reg.Status(in.ScanID)
 		var onlyIDs map[string]bool
 		if in.NewOnly {
-			if diff, err := history.DiffAgainstPrevious(st.Target, snap); err == nil && diff.HasPrevious {
+			// The finished scan is already saved by the time the agent polls it
+			// to done, so compare the two newest saved scans — not this scan
+			// against itself (DiffAgainstPrevious(target, snap) would diff the
+			// scan with its own saved copy and find nothing new). With no
+			// previous scan, onlyIDs stays nil so every finding counts as new,
+			// exactly as reconcli's -new-only behaves on a first run.
+			if diff, err := history.DiffLastTwo(st.Target); err == nil && diff.HasPrevious {
 				onlyIDs = map[string]bool{}
 				for _, n := range diff.Added {
 					onlyIDs[n.ID] = true

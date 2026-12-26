@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"attackcanvas/internal/config"
 	"attackcanvas/internal/core"
 	"attackcanvas/internal/cve"
+	"attackcanvas/internal/graph"
 	"attackcanvas/internal/mcpscan"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -19,6 +21,7 @@ import (
 type stubSource struct {
 	name    string
 	finding bool
+	extra   string // when set, add a subdomain node with this label (to differ between scans)
 }
 
 func (s *stubSource) Name() string                { return s.name }
@@ -27,8 +30,11 @@ func (s *stubSource) Applicable(core.Target) bool { return true }
 func (s *stubSource) Run(_ context.Context, c *core.Collector) error {
 	if s.finding {
 		c.Finding("high", "stub-1", "Stub finding", "", "")
-		c.Flush()
 	}
+	if s.extra != "" {
+		c.Node(graph.NodeSubdomain, s.extra, s.extra, nil)
+	}
+	c.Flush()
 	return nil
 }
 
@@ -257,6 +263,51 @@ func TestGateFailsOnHighFinding(t *testing.T) {
 	pass, _ := callOut[GateOutput](t, cs, "gate", map[string]any{"scan_id": start.ScanID, "fail_on": "critical"})
 	if !pass.Passed {
 		t.Fatalf("critical gate on a high finding should pass: %+v", pass)
+	}
+}
+
+func TestGateNewOnlyFirstScanCountsFindings(t *testing.T) {
+	cs := newTestClient(t, newReg(t, true)) // stub emits a high finding
+	start, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	pollStatus(t, cs, start.ScanID, "done")
+
+	// On a target's first scan, every finding is new, so new_only must not
+	// silently pass a high finding.
+	out, res := callOut[GateOutput](t, cs, "gate", map[string]any{"scan_id": start.ScanID, "fail_on": "high", "new_only": true})
+	if res.IsError {
+		t.Fatal("gate errored")
+	}
+	if out.Passed || len(out.Hits) == 0 {
+		t.Fatalf("new_only on a first scan must count the new high finding: %+v", out)
+	}
+}
+
+func TestGateNewOnlyIgnoresKnownFinding(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	// Both scans carry the same high finding; the second adds an extra node so
+	// the two saved scans differ (Save collapses byte-identical scans) and a
+	// real diff exists. The finding is in both, so it is not "new".
+	var n int32
+	build := func(_ config.Config, _ bool, _ *cve.Store) []core.Source {
+		extra := ""
+		if atomic.AddInt32(&n, 1) >= 2 {
+			extra = "later.example.com"
+		}
+		return []core.Source{&stubSource{name: "stub", finding: true, extra: extra}}
+	}
+	reg := mcpscan.New(config.Default(), nil, build)
+	t.Cleanup(reg.Close)
+	cs := newTestClient(t, reg)
+
+	first, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	pollStatus(t, cs, first.ScanID, "done")
+	second, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	pollStatus(t, cs, second.ScanID, "done")
+
+	// The finding existed in the previous scan, so new_only sees nothing new.
+	out, _ := callOut[GateOutput](t, cs, "gate", map[string]any{"scan_id": second.ScanID, "fail_on": "high", "new_only": true})
+	if !out.Passed || len(out.Hits) != 0 {
+		t.Fatalf("new_only must ignore a finding already present last scan: %+v", out)
 	}
 }
 

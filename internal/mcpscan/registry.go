@@ -90,13 +90,26 @@ func New(cfg config.Config, store *cve.Store, build BuildFunc) *Registry {
 	return r
 }
 
-// Close stops the worker. Running scans are left to finish or be cancelled.
+// Close stops the worker and cancels every queued or running scan, so a
+// shutdown (the MCP client disconnecting, or SIGTERM) does not block for the
+// length of an in-flight scan. A cancelled scan's partial result is still
+// saved to history by run().
 func (r *Registry) Close() {
 	select {
 	case <-r.closed:
 	default:
 		close(r.closed)
 	}
+	r.mu.Lock()
+	for _, rec := range r.records {
+		if rec.cancel != nil {
+			rec.cancel()
+		}
+		if rec.state.Status == Queued || rec.state.Status == Running {
+			rec.state.Status = Cancelled
+		}
+	}
+	r.mu.Unlock()
 	r.wg.Wait()
 }
 
