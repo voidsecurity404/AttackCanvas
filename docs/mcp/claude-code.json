@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "attackcanvas": {
+      "command": "attackcanvas-mcp"
+    }
+  }
+}

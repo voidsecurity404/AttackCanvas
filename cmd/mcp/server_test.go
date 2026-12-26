@@ -96,6 +96,31 @@ func newReg(t *testing.T, finding bool) *mcpscan.Registry {
 
 // --- tests ---
 
+func TestServerListsEightTools(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	res, err := cs.ListTools(context.Background(), &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+	want := map[string]bool{
+		"start_scan": true, "scan_status": true, "cancel_scan": true,
+		"get_findings": true, "report": true,
+		"gate": true, "diff": true, "list_scans": true,
+	}
+	got := map[string]bool{}
+	for _, tool := range res.Tools {
+		got[tool.Name] = true
+	}
+	for name := range want {
+		if !got[name] {
+			t.Errorf("tool %q not registered", name)
+		}
+	}
+	if len(res.Tools) != len(want) {
+		t.Errorf("got %d tools, want %d: %v", len(res.Tools), len(want), got)
+	}
+}
+
 func TestStartScanPassive(t *testing.T) {
 	cs := newTestClient(t, newReg(t, false))
 	out, res := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
