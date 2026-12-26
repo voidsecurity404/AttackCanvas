@@ -33,6 +33,7 @@ import (
 	"attackcanvas/internal/config"
 	"attackcanvas/internal/core"
 	"attackcanvas/internal/cve"
+	"attackcanvas/internal/gate"
 	"attackcanvas/internal/graph"
 	"attackcanvas/internal/history"
 	"attackcanvas/internal/i18n"
@@ -89,7 +90,7 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	if *failOn != "" && severityRank[strings.ToLower(*failOn)] == 0 {
+	if *failOn != "" && gate.SeverityRank(*failOn) == 0 {
 		fmt.Fprintf(os.Stderr, tr("reconcli: -fail-on %q: ожидается low, medium, high или critical\n"), *failOn)
 		os.Exit(2)
 	}
@@ -177,7 +178,7 @@ func main() {
 		budget = time.Duration(cfg.ScanTimeoutMin) * time.Minute
 	}
 
-	var hits []gateHit
+	var hits []gate.Hit
 	allComplete, allWritten := true, true
 	for i, t := range targets {
 		if ctx.Err() != nil {
@@ -262,7 +263,7 @@ func main() {
 			}
 		}
 		if *failOn != "" {
-			hits = append(hits, evaluateGate(label, snap, *failOn, newIDs)...)
+			hits = append(hits, gate.Evaluate(label, snap, *failOn, newIDs)...)
 		}
 	}
 
@@ -280,7 +281,7 @@ func main() {
 	if len(hits) > 0 {
 		fmt.Fprintf(os.Stderr, tr("\n✖ CI-проверка не пройдена: %d находок с серьёзностью ≥ %s%s\n"), len(hits), *failOn, scopeNote)
 		for _, h := range hits {
-			fmt.Fprintln(os.Stderr, "  "+i18n.Text(lang, describeHit(h)))
+			fmt.Fprintln(os.Stderr, "  "+i18n.Text(lang, gate.Describe(h)))
 		}
 		os.Exit(1)
 	}
