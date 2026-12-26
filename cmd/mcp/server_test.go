@@ -155,3 +155,64 @@ func TestCancelUnknownIDErrors(t *testing.T) {
 		t.Fatal("cancel unknown scan_id must error")
 	}
 }
+
+func TestGetFindingsReturnsFinding(t *testing.T) {
+	cs := newTestClient(t, newReg(t, true)) // stub emits a high finding
+	start, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	pollStatus(t, cs, start.ScanID, "done")
+
+	out, res := callOut[FindingsOutput](t, cs, "get_findings", map[string]any{"scan_id": start.ScanID})
+	if res.IsError {
+		t.Fatal("get_findings errored")
+	}
+	if !out.Complete {
+		t.Error("expected Complete=true after done")
+	}
+	var high int
+	for _, f := range out.Findings {
+		if f.Severity == "high" {
+			high++
+		}
+	}
+	if high == 0 {
+		t.Fatalf("expected a high finding, got %+v", out.Findings)
+	}
+}
+
+func TestGetFindingsUnknownIDErrors(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	_, res := callOut[FindingsOutput](t, cs, "get_findings", map[string]any{"scan_id": "nope"})
+	if !res.IsError {
+		t.Fatal("unknown scan_id must error")
+	}
+}
+
+func TestReportJSONAndSARIF(t *testing.T) {
+	cs := newTestClient(t, newReg(t, true))
+	start, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	pollStatus(t, cs, start.ScanID, "done")
+
+	for _, format := range []string{"json", "sarif"} {
+		out, res := callOut[ReportOutput](t, cs, "report", map[string]any{"scan_id": start.ScanID, "format": format})
+		if res.IsError {
+			t.Fatalf("report %s errored", format)
+		}
+		if len(out.Report) == 0 {
+			t.Fatalf("report %s empty", format)
+		}
+		var any2 any
+		if err := json.Unmarshal([]byte(out.Report), &any2); err != nil {
+			t.Fatalf("report %s is not valid JSON: %v", format, err)
+		}
+	}
+}
+
+func TestReportUnknownFormatErrors(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	start, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	pollStatus(t, cs, start.ScanID, "done")
+	_, res := callOut[ReportOutput](t, cs, "report", map[string]any{"scan_id": start.ScanID, "format": "pdf"})
+	if !res.IsError {
+		t.Fatal("unknown format must error")
+	}
+}
