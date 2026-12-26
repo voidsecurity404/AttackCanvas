@@ -170,6 +170,8 @@ export const EN: Record<string, string> = {
   "Защита области — активное сканирование только домена/IP цели (рекомендуется)": "Scope guard — actively scan only the target domain/IP (recommended)",
   "Дополнительная область (по одному домену или CIDR в строке)": "Extra scope (one domain or CIDR per line)",
   "Добавляйте только домены/сети, на которые есть письменное разрешение, — они тоже будут сканироваться активно.": "Only add domains/networks you have written permission for — they will be actively scanned too.",
+  "Origin IP — обход CDN/WAF (напр. Cloudflare): по одному «хост = IP» в строке": "Origin IP — CDN/WAF bypass (e.g. Cloudflare): one «host = IP» per line",
+  "Трафик к хосту идёт прямо на этот IP, а заголовок Host и TLS SNI остаются прежними — так авторизованное сканирование минует Cloudflare и доходит до настоящего сервера. Только для целей с разрешением; доступный напрямую origin — уже находка.": "Traffic to the host goes straight to this IP while the Host header and TLS SNI stay the same, so an authorized scan bypasses Cloudflare and reaches the real server. Authorized targets only; a directly reachable origin is itself a finding.",
   "Лимит времени сканирования (мин., 0 = без ограничения)": "Scan time limit (min, 0 = no limit)",
   "Ограничение скорости запросов (в сек. на хост, 0 = по умолчанию)": "Request rate limit (per second per host, 0 = default)",
   "Дополнительные источники (ключи API)": "Additional sources (API keys)",

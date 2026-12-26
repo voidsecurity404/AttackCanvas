@@ -68,6 +68,52 @@ func withScope(ctx context.Context, c *core.Collector) context.Context {
 	return context.WithValue(ctx, scopeCtxKey{}, c.InScope)
 }
 
+// originCtxKey carries a hostname -> IP override map on the scan context.
+type originCtxKey struct{}
+
+// WithOrigin attaches an origin-IP override map (lowercased host -> IP) to ctx.
+// When a request's host matches, the TCP connection is sent to that IP instead
+// of the resolved address, while the Host header and TLS SNI keep the original
+// name — the standard way to reach an origin directly behind a CDN/WAF
+// (e.g. Cloudflare) during an authorized assessment. Empty map: ctx unchanged.
+func WithOrigin(ctx context.Context, origins map[string]string) context.Context {
+	if len(origins) == 0 {
+		return ctx
+	}
+	m := make(map[string]string, len(origins))
+	for host, ip := range origins {
+		host, ip = strings.ToLower(strings.TrimSpace(host)), strings.TrimSpace(ip)
+		if host != "" && ip != "" {
+			m[host] = ip
+		}
+	}
+	if len(m) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, originCtxKey{}, m)
+}
+
+// originDialer wraps scopedDialer. When the scan context carries an origin
+// override (WithOrigin) and the dialed host matches, the connection is
+// redirected to the mapped IP, keeping the original port. The request's Host
+// header and TLS ServerName are set from the URL, not the dial address, so the
+// origin still receives the real hostname. The scope guard still runs on the
+// address actually dialed, so a private/local origin stays blocked unless it is
+// explicitly in scope.
+func originDialer(timeout time.Duration) func(context.Context, string, string) (net.Conn, error) {
+	base := scopedDialer(timeout)
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		if m, ok := ctx.Value(originCtxKey{}).(map[string]string); ok && len(m) > 0 {
+			if host, port, err := net.SplitHostPort(address); err == nil {
+				if ip := m[strings.ToLower(host)]; ip != "" {
+					address = net.JoinHostPort(ip, port)
+				}
+			}
+		}
+		return base.DialContext(ctx, network, address)
+	}
+}
+
 // errLocalAddress: a name of the target leads to this computer or its network.
 var errLocalAddress = errors.New("локальный адрес вне области сканирования")
 
@@ -101,7 +147,7 @@ func scopedDialer(timeout time.Duration) *net.Dialer {
 // directly (pacing itself through activeThrottle) so its timing measurements
 // are not polluted by the throttle's pre-request sleep.
 var baseTransport = &http.Transport{
-	DialContext:       scopedDialer(10 * time.Second).DialContext,
+	DialContext:       originDialer(10 * time.Second),
 	TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
 	DisableKeepAlives: true,
 }

@@ -10,6 +10,8 @@
   let scopeText = $state("");
   // request_headers is a list of "Name: value" lines (e.g. a session cookie).
   let headersText = $state("");
+  // origin_ips is a host->IP map, edited as "host = IP" lines (CDN/WAF bypass).
+  let originText = $state("");
   // fuzz_wordlist is a builtin name OR a path to the user's own file.
   const BUILTIN_LISTS = ["common", "raft-directories", "raft-files", "combo"];
   let listChoice = $state("common");
@@ -25,6 +27,7 @@
           cfg = c as any;
           scopeText = (c.extra_scope ?? []).join("\n");
           headersText = (c.request_headers ?? []).join("\n");
+          originText = Object.entries(c.origin_ips ?? {}).map(([h, ip]) => `${h} = ${ip}`).join("\n");
           const wl = (c.fuzz_wordlist ?? "").trim() || "common";
           listChoice = BUILTIN_LISTS.includes(wl) ? wl : "custom";
           listPath = BUILTIN_LISTS.includes(wl) ? "" : wl;
@@ -38,6 +41,13 @@
     if (!cfg) return;
     cfg.extra_scope = scopeText.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
     cfg.request_headers = headersText.split(/\n/).map((s) => s.trim()).filter(Boolean);
+    cfg.origin_ips = {};
+    for (const line of originText.split(/\n/)) {
+      const s = line.trim();
+      if (!s || s.startsWith("#")) continue;
+      const parts = s.split(/\s*=\s*|\s+/);
+      if (parts.length >= 2 && parts[0] && parts[1]) cfg.origin_ips[parts[0].toLowerCase()] = parts[1];
+    }
     if (listChoice === "custom") {
       if (!listPath.trim()) {
         app.flash(tr("❌ Укажите путь к файлу своего словаря"));
@@ -142,6 +152,9 @@
       <label>{tr("Дополнительная область (по одному домену или CIDR в строке)")}
         <textarea rows="3" bind:value={scopeText} placeholder={"partner.org\n10.0.0.0/8"}></textarea>
         <span class="hint">{tr("Добавляйте только домены/сети, на которые есть письменное разрешение, — они тоже будут сканироваться активно.")}</span></label>
+      <label>{tr("Origin IP — обход CDN/WAF (напр. Cloudflare): по одному «хост = IP» в строке")}
+        <textarea rows="2" bind:value={originText} placeholder={"example.com = 203.0.113.10"}></textarea>
+        <span class="hint">{tr("Трафик к хосту идёт прямо на этот IP, а заголовок Host и TLS SNI остаются прежними — так авторизованное сканирование минует Cloudflare и доходит до настоящего сервера. Только для целей с разрешением; доступный напрямую origin — уже находка.")}</span></label>
       <label>{tr("Лимит времени сканирования (мин., 0 = без ограничения)")}
         <input type="number" bind:value={cfg.scan_timeout_min} /></label>
       <label>{tr("Ограничение скорости запросов (в сек. на хост, 0 = по умолчанию)")}
