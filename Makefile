@@ -9,7 +9,7 @@ GO ?= go
 # testing it needs the UI built at least once.
 DIST := frontend/dist/index.html
 
-.PHONY: all test race vet build cli web frontend run clean fmt tidy
+.PHONY: all test race vet build cli mcp web frontend run clean fmt tidy
 
 all: test vet build
 
@@ -37,6 +37,10 @@ tidy:
 cli:
 	$(GO) build -o build/bin/reconcli ./cmd/reconcli
 
+## mcp: build the MCP server binary (stdio; no UI needed) for AI coding agents
+mcp:
+	$(GO) build -o build/bin/attackcanvas-mcp ./cmd/mcp
+
 ## frontend: build the Svelte UI into frontend/dist (embedded into the binary)
 frontend:
 	cd frontend && npm install --no-audit --no-fund && npm run build
@@ -54,7 +58,7 @@ run: web
 	./build/bin/attackcanvas
 
 ## build: build everything
-build: cli web
+build: cli mcp web
 
 clean:
 	rm -rf build/bin

@@ -118,6 +118,28 @@ reconcli -active -fail-on high -new-only -sarif out.sarif example.com
 scan can guard a pipeline; `-new-only` ignores what was already known. Build it
 with `make cli`. Language: `ATTACKCANVAS_LANG=en|ru`, otherwise the system locale.
 
+## MCP server — for AI coding agents
+
+`attackcanvas-mcp` lets an AI coding agent (Claude Code, Codex, OpenCode) run
+AttackCanvas over the [Model Context Protocol](https://modelcontextprotocol.io):
+it speaks MCP on stdio and drives the same scan engine as the GUI and
+`reconcli`. Build it with `make mcp` and put `attackcanvas-mcp` on your `PATH`.
+
+Scans are asynchronous — `start_scan` returns a `scan_id` at once, then the
+agent polls. **Active probing runs only when the call passes `authorized: true`;
+otherwise the server refuses**, so an autonomous agent can never launch active
+probes by accident. The scope guard always applies.
+
+Tools: `start_scan`, `scan_status`, `cancel_scan`, `get_findings`, `report`
+(json/md/sarif/csv/html), `gate` (CI pass/fail), `diff`, `list_scans`.
+
+Setup (copy-paste configs in [`docs/mcp/`](docs/mcp/)):
+
+- **Claude Code** — `claude mcp add attackcanvas -- attackcanvas-mcp`, or add
+  `docs/mcp/claude-code.json` to your project as `.mcp.json`.
+- **Codex** — merge `docs/mcp/codex.toml` into `~/.codex/config.toml`.
+- **OpenCode** — merge `docs/mcp/opencode.json` into your `opencode.json`.
+
 ## Safety and privacy
 
 - **Scope guard**: active requests go only to the target's domain and the IPs it

@@ -93,6 +93,29 @@ cd AttackCanvas
 **Полное руководство:** [docs/manual.ru.md](docs/manual.ru.md) — источники,
 настройки, CLI, HTTP API, модель безопасности, решение проблем.
 
+## MCP-сервер — для ИИ-агентов
+
+`attackcanvas-mcp` позволяет ИИ-агенту (Claude Code, Codex, OpenCode)
+запускать AttackCanvas по протоколу [MCP](https://modelcontextprotocol.io):
+он работает через stdio и использует тот же движок сканирования, что и
+интерфейс и `reconcli`. Соберите его командой `make mcp` и добавьте
+`attackcanvas-mcp` в `PATH`.
+
+Сканирование асинхронное — `start_scan` сразу возвращает `scan_id`, затем агент
+опрашивает статус. **Активное сканирование запускается только при
+`authorized: true`; иначе сервер отказывает**, поэтому автономный агент не
+начнёт активные запросы случайно. Защита области действует всегда.
+
+Инструменты: `start_scan`, `scan_status`, `cancel_scan`, `get_findings`,
+`report` (json/md/sarif/csv/html), `gate` (CI), `diff`, `list_scans`.
+
+Готовые конфиги — в [`docs/mcp/`](docs/mcp/):
+
+- **Claude Code** — `claude mcp add attackcanvas -- attackcanvas-mcp`, или
+  добавьте `docs/mcp/claude-code.json` в проект как `.mcp.json`.
+- **Codex** — впишите `docs/mcp/codex.toml` в `~/.codex/config.toml`.
+- **OpenCode** — впишите `docs/mcp/opencode.json` в ваш `opencode.json`.
+
 ## Лицензия
 
 [MIT](LICENSE). Программа предназначена для авторизованного тестирования и

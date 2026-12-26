@@ -1,0 +1,3 @@
+# Merge into ~/.codex/config.toml
+[mcp_servers.attackcanvas]
+command = "attackcanvas-mcp"
