@@ -447,6 +447,7 @@ func (s BucketSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(b bucketRef) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			if r, ok := s.check(ctx, b); ok {
 				mu.Lock()
 				results = append(results, r)

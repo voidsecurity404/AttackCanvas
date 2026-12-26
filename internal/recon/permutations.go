@@ -175,6 +175,7 @@ func (s PermutationSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(z string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			ips := map[string]bool{}
 			for i := 0; i < len(dnsResolvers); i++ {
 				for _, ip := range lookup(ctx, randSub()+"."+z, i) {
@@ -197,6 +198,7 @@ func (s PermutationSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(host string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			ips := lookup(ctx, host, int(atomic.AddInt64(&idx, 1)))
 			real := false
 			for _, ip := range ips {

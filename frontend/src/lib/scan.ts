@@ -2,6 +2,7 @@
 import { tr } from "./lang";
 import { app, errMsg } from "./state.svelte";
 import { CancelScan, StartScan, Status } from "./api";
+import { rememberTarget } from "./recent";
 
 // The graph on screen is only cleared once the server ACCEPTED the scan: its
 // scan:start event does the reset (it always precedes the scan's deltas).
@@ -15,6 +16,7 @@ export async function startScan(consent: boolean) {
   app.cancelling = false;
   try {
     await StartScan(target, consent, app.profile);
+    rememberTarget(target); // accepted target: prefill it next time the tool opens
     if (app.mode === "overview" && app.liveCounts.nodes === 0) app.mode = "graph"; // watch it grow
   } catch (e) {
     app.error = errMsg(e);

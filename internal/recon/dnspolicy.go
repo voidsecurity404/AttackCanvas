@@ -69,6 +69,7 @@ func (s DNSPolicySource) Run(ctx context.Context, c *core.Collector) error {
 		go func(sel string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			recs, err := s.txt(ctx, sel+"._domainkey."+domain)
 			if err != nil {
 				return

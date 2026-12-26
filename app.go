@@ -250,6 +250,10 @@ func (a *App) startScan(req ScanRequest) error {
 	a.scope, a.scopeSet = sc, true
 	a.mu.Unlock()
 
+	// Origin-IP overrides (CDN/WAF bypass): send target traffic straight to the
+	// origin while keeping Host/SNI, so an authorized scan reaches the real app.
+	ctx = scan.WithOrigin(ctx, cfg.OriginIPs)
+
 	go func() {
 		defer cancel()
 		pipe.Run(ctx, t)

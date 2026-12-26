@@ -46,6 +46,13 @@ type Config struct {
 	RateLimitPerHost int      `json:"rate_limit_per_host"` // max requests/sec per host for fuzz/brute; 0 = internal default
 	RequestHeaders   []string `json:"request_headers"`     // extra request headers ("Name: value"), e.g. a session Cookie, for scanning authenticated areas
 
+	// OriginIPs maps a target hostname (lowercase) to the IP its traffic should
+	// be sent to, bypassing a CDN/WAF (e.g. Cloudflare) so the scan reaches the
+	// origin directly. The Host header and TLS SNI keep the original name, so
+	// the origin serves the right vhost. Authorized targets only — a reachable
+	// origin behind a CDN is itself a finding worth reporting.
+	OriginIPs map[string]string `json:"origin_ips"`
+
 	// Automatic form login: when LoginURL and credentials are set, the scanner
 	// logs in first and carries the resulting session cookie through the scan.
 	LoginURL       string `json:"login_url"`        // URL of the login form (GET fetches it, POST submits it)

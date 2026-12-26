@@ -98,6 +98,7 @@ func (s FuzzSource) Run(ctx context.Context, c *core.Collector) error {
 			go func(base string) {
 				defer wg.Done()
 				defer func() { <-hostSem }()
+				defer core.Recover(c)
 				dirs := s.fuzzBase(ctx, c, base, words)
 				c.Flush()
 				if depth < maxDepth && len(dirs) > 0 {
@@ -177,6 +178,7 @@ func (s FuzzSource) fuzzBase(ctx context.Context, c *core.Collector, base string
 		go func(word string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			if ctx.Err() != nil {
 				return
 			}

@@ -36,6 +36,7 @@ export namespace config {
 	    bucket_checks: boolean;
 	    vuln_scan: boolean;
 	    request_headers: string[];
+	    origin_ips: { [key: string]: string };
 	    login_url: string;
 	    login_username: string;
 	    login_password: string;
@@ -90,6 +91,7 @@ export namespace config {
 	        this.bucket_checks = source["bucket_checks"];
 	        this.vuln_scan = source["vuln_scan"];
 	        this.request_headers = source["request_headers"];
+        this.origin_ips = source["origin_ips"];
 	        this.login_url = source["login_url"];
 	        this.login_username = source["login_username"];
 	        this.login_password = source["login_password"];

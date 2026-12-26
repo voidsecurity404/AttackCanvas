@@ -13,6 +13,7 @@ package scan
 // whatever has rendered by then. Self-signed certificates are accepted.
 
 import (
+	"attackcanvas/internal/core"
 	"bufio"
 	"context"
 	"encoding/base64"
@@ -390,6 +391,7 @@ func launchFirefoxBidi(ctx context.Context, path string) (*bidiProc, error) {
 	p.cmd = cmd
 	found := make(chan string, 1)
 	go func() {
+		defer core.Recover(nil)
 		sc := bufio.NewScanner(stderr)
 		for sc.Scan() {
 			if m := bidiListenRe.FindStringSubmatch(sc.Text()); m != nil {

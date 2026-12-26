@@ -56,6 +56,7 @@ func (s ASNSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(ip string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			asn, prefix, country, ok := cymruOrigin(ctx, ip)
 			if !ok {
 				return

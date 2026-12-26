@@ -60,6 +60,7 @@ func (s PortScanSource) Run(ctx context.Context, c *core.Collector) error {
 			go func(ip, ipID string, port int) {
 				defer wg.Done()
 				defer func() { <-sem }()
+				defer core.Recover(c)
 				if ctx.Err() != nil {
 					return
 				}
