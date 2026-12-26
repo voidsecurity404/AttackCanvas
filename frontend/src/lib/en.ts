@@ -33,6 +33,7 @@ export const EN: Record<string, string> = {
   "Ошибка: ": "Error: ",
   "Цель установлена: {0} — проверьте, что она в scope, и нажмите «Сканировать»": "Target set: {0} — make sure it is in scope, then press “Scan”",
   "Сканирование прервано": "Scan aborted",
+  "Сканирование завершено": "Scan complete",
   "Сканирование…": "Scanning…",
   "Готово": "Ready",
   "узлов:": "nodes:",

@@ -33,6 +33,20 @@
   import TableView from "./components/TableView.svelte";
   import Gallery from "./components/Gallery.svelte";
 
+  // When a long scan finishes while the user is on another tab, mark the page
+  // title so they notice; it reverts the moment they come back.
+  const BASE_TITLE = document.title;
+  function notifyDoneInTitle() {
+    if (!document.hidden) return;
+    document.title = "✅ " + BASE_TITLE;
+    const restore = () => {
+      if (document.hidden) return;
+      document.title = BASE_TITLE;
+      document.removeEventListener("visibilitychange", restore);
+    };
+    document.addEventListener("visibilitychange", restore);
+  }
+
   let graphEl: HTMLDivElement;
   let graphSearch = $state("");
   let hits = $state(0);
@@ -107,11 +121,16 @@
     const offProg = EventsOn("scan:progress", (p: core.Progress) => {
       app.progress = p;
       if (p.finished) {
+        const cancelled = app.cancelling;
         app.running = false;
         app.cancelling = false;
         flushPending();
         app.refreshCounts();
         view.finalize();
+        if (!cancelled) {
+          app.flash("✅ " + tr("Сканирование завершено"));
+          notifyDoneInTitle();
+        }
       }
     });
     // A scan started — by this tab, another tab or the monitor. The server has
