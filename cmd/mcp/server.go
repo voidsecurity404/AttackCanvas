@@ -23,5 +23,6 @@ func newServer(reg *mcpscan.Registry) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "attackcanvas", Version: version}, nil)
 	registerScanTools(s, reg)
 	registerResultTools(s, reg)
+	registerHistoryTools(s, reg)
 	return s
 }

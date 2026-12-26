@@ -216,3 +216,60 @@ func TestReportUnknownFormatErrors(t *testing.T) {
 		t.Fatal("unknown format must error")
 	}
 }
+
+func TestGateFailsOnHighFinding(t *testing.T) {
+	cs := newTestClient(t, newReg(t, true))
+	start, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	pollStatus(t, cs, start.ScanID, "done")
+
+	fail, res := callOut[GateOutput](t, cs, "gate", map[string]any{"scan_id": start.ScanID, "fail_on": "medium"})
+	if res.IsError {
+		t.Fatal("gate errored")
+	}
+	if fail.Passed || len(fail.Hits) == 0 {
+		t.Fatalf("medium gate on a high finding should fail: %+v", fail)
+	}
+	pass, _ := callOut[GateOutput](t, cs, "gate", map[string]any{"scan_id": start.ScanID, "fail_on": "critical"})
+	if !pass.Passed {
+		t.Fatalf("critical gate on a high finding should pass: %+v", pass)
+	}
+}
+
+func TestGateInvalidSeverityErrors(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	start, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	pollStatus(t, cs, start.ScanID, "done")
+	_, res := callOut[GateOutput](t, cs, "gate", map[string]any{"scan_id": start.ScanID, "fail_on": "bogus"})
+	if !res.IsError {
+		t.Fatal("invalid fail_on must error")
+	}
+}
+
+func TestDiffNoPrevious(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	out, res := callOut[DiffOutput](t, cs, "diff", map[string]any{"target": "never-scanned.example"})
+	if res.IsError {
+		t.Fatal("diff errored")
+	}
+	if out.HasPrevious {
+		t.Fatal("a never-scanned target has no previous scan")
+	}
+}
+
+func TestListScansIncludesActive(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	start, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	out, res := callOut[ListScansOutput](t, cs, "list_scans", map[string]any{})
+	if res.IsError {
+		t.Fatal("list_scans errored")
+	}
+	var found bool
+	for _, s := range out.Active {
+		if s.ID == start.ScanID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("list_scans missing scan %s: %+v", start.ScanID, out.Active)
+	}
+}
