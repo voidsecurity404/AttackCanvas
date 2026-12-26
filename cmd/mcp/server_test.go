@@ -1,0 +1,157 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"attackcanvas/internal/config"
+	"attackcanvas/internal/core"
+	"attackcanvas/internal/cve"
+	"attackcanvas/internal/mcpscan"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// --- test harness: a stub source and an in-memory client/server pair ---
+
+type stubSource struct {
+	name    string
+	finding bool
+}
+
+func (s *stubSource) Name() string                { return s.name }
+func (s *stubSource) Stage() core.Stage           { return core.StageDiscovery }
+func (s *stubSource) Applicable(core.Target) bool { return true }
+func (s *stubSource) Run(_ context.Context, c *core.Collector) error {
+	if s.finding {
+		c.Finding("high", "stub-1", "Stub finding", "", "")
+		c.Flush()
+	}
+	return nil
+}
+
+func stubBuild(finding bool) mcpscan.BuildFunc {
+	return func(_ config.Config, _ bool, _ *cve.Store) []core.Source {
+		return []core.Source{&stubSource{name: "stub", finding: finding}}
+	}
+}
+
+// newTestClient wires newServer(reg) to a client over in-memory transports.
+func newTestClient(t *testing.T, reg *mcpscan.Registry) *mcp.ClientSession {
+	t.Helper()
+	ctx := context.Background()
+	ct, st := mcp.NewInMemoryTransports()
+	srv := newServer(reg)
+	if _, err := srv.Connect(ctx, st, nil); err != nil {
+		t.Fatalf("server connect: %v", err)
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil)
+	cs, err := client.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatalf("client connect: %v", err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
+func callOut[T any](t *testing.T, cs *mcp.ClientSession, name string, args any) (T, *mcp.CallToolResult) {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("CallTool %s transport error: %v", name, err)
+	}
+	var out T
+	if res.StructuredContent != nil {
+		b, _ := json.Marshal(res.StructuredContent)
+		_ = json.Unmarshal(b, &out)
+	}
+	return out, res
+}
+
+func pollStatus(t *testing.T, cs *mcp.ClientSession, id, want string) StatusOutput {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		out, res := callOut[StatusOutput](t, cs, "scan_status", map[string]any{"scan_id": id})
+		if res.IsError {
+			t.Fatalf("scan_status error")
+		}
+		if out.Status == want {
+			return out
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("scan %s never reached %q", id, want)
+	return StatusOutput{}
+}
+
+func newReg(t *testing.T, finding bool) *mcpscan.Registry {
+	t.Helper()
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	reg := mcpscan.New(config.Default(), nil, stubBuild(finding))
+	t.Cleanup(reg.Close)
+	return reg
+}
+
+// --- tests ---
+
+func TestStartScanPassive(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	out, res := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	if res.IsError {
+		t.Fatal("start_scan passive errored")
+	}
+	if out.ScanID == "" || out.Active {
+		t.Fatalf("passive start = %+v", out)
+	}
+}
+
+func TestActiveWithoutAuthorizationErrors(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	_, res := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com", "active": true})
+	if !res.IsError {
+		t.Fatal("active without authorized must error")
+	}
+}
+
+func TestActiveWithAuthorization(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	out, res := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com", "active": true, "authorized": true})
+	if res.IsError {
+		t.Fatal("active+authorized must not error")
+	}
+	if !out.Active {
+		t.Fatalf("expected Active=true, got %+v", out)
+	}
+}
+
+func TestInvalidTargetErrors(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	_, res := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": ""})
+	if !res.IsError {
+		t.Fatal("empty target must error")
+	}
+}
+
+func TestScanStatusReachesDone(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	out, _ := callOut[StartScanOutput](t, cs, "start_scan", map[string]any{"target": "example.com"})
+	pollStatus(t, cs, out.ScanID, "done")
+}
+
+func TestStatusUnknownIDErrors(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	_, res := callOut[StatusOutput](t, cs, "scan_status", map[string]any{"scan_id": "nope"})
+	if !res.IsError {
+		t.Fatal("unknown scan_id must error")
+	}
+}
+
+func TestCancelUnknownIDErrors(t *testing.T) {
+	cs := newTestClient(t, newReg(t, false))
+	_, res := callOut[CancelOutput](t, cs, "cancel_scan", map[string]any{"scan_id": "nope"})
+	if !res.IsError {
+		t.Fatal("cancel unknown scan_id must error")
+	}
+}
