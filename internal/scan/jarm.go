@@ -39,6 +39,7 @@ func (s JARMSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(ep tlsTarget) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			hash := jarmHash(ctx, ep.host, ep.port)
 			if hash == "" {
 				return

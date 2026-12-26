@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"attackcanvas/internal/core"
 )
 
 // ReplayResult summarises a replay through an intercepting proxy.
@@ -67,6 +69,7 @@ func ReplayThroughProxy(ctx context.Context, proxy *url.URL, ua string, urls []s
 		go func(raw string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(nil)
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 			if err != nil {
 				fail(err)

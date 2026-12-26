@@ -296,6 +296,7 @@ func (s BuiltinChecksSource) Run(ctx context.Context, c *core.Collector) error {
 			go func(base, baseID string, t checkTemplate) {
 				defer wg.Done()
 				defer func() { <-sem }()
+				defer core.Recover(c)
 				if ctx.Err() != nil {
 					return
 				}

@@ -82,6 +82,7 @@ func (s InjectionSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(cand injCandidate) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			if ctx.Err() == nil && !in.overBudget() {
 				in.test(ctx, cand)
 				c.Flush()

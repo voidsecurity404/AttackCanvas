@@ -250,6 +250,7 @@ func (ResolveSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(h string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			resolveHost(ctx, c, h, graph.NodeSubdomain)
 			c.Flush()
 		}(h)

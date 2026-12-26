@@ -78,6 +78,7 @@ var catalog = [][2]string{
 	{"запущен", "started"},
 	{"паника: %v", "panic: %v"},
 	{"перехвачена паника: %v", "recovered from a panic: %v"},
+	{"перехвачена паника в фоновой задаче: %v\n%s", "panic recovered in a background task: %v\n%s"},
 	{"EPSS получен для %d/%d CVE", "EPSS received for %d/%d CVEs"},
 	{"для этой цели нет сохранённых сканирований — сначала выполните сканирование", "there are no saved scans of this target — run a scan first"},
 	{"сканирование не найдено", "scan not found"},

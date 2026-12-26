@@ -96,6 +96,7 @@ func (s BruteforceSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(w string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			if ctx.Err() != nil {
 				return
 			}

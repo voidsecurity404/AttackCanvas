@@ -64,6 +64,7 @@ func (s TakeoverSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(host string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			if ctx.Err() != nil {
 				return
 			}

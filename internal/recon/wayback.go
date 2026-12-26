@@ -282,8 +282,8 @@ func (s WaybackSource) Run(ctx context.Context, c *core.Collector) error {
 		errGeneral, errE error
 	)
 	wg.Add(2)
-	go func() { defer wg.Done(); general, errGeneral = s.cdx(ctx, domain, "") }()
-	go func() { defer wg.Done(); endpts, errE = s.cdx(ctx, domain, waybackInteresting) }()
+	go func() { defer wg.Done(); defer core.Recover(c); general, errGeneral = s.cdx(ctx, domain, "") }()
+	go func() { defer wg.Done(); defer core.Recover(c); endpts, errE = s.cdx(ctx, domain, waybackInteresting) }()
 	wg.Wait()
 	if errGeneral != nil && errE != nil {
 		return fmt.Errorf("wayback: %w", errGeneral)

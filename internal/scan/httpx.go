@@ -187,6 +187,7 @@ func (s HTTPSource) Run(ctx context.Context, c *core.Collector) error {
 			go func(host string, ht graph.NodeType, scheme string) {
 				defer wg.Done()
 				defer func() { <-sem }()
+				defer core.Recover(c)
 				s.probe(ctx, c, host, "", graph.NodeID(ht, host), scheme)
 			}(host, ht, scheme)
 		}
@@ -575,6 +576,7 @@ func (s WebPortsSource) Run(ctx context.Context, c *core.Collector) error {
 			go func(ip, port, scheme string) {
 				defer wg.Done()
 				defer func() { <-sem }()
+				defer core.Recover(c)
 				if ctx.Err() == nil {
 					h.probe(ctx, c, ip, port, portID, scheme)
 				}

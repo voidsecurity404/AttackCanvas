@@ -111,6 +111,7 @@ func (s JSAnalyzeSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(jsURL, base string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			if ctx.Err() != nil {
 				return
 			}

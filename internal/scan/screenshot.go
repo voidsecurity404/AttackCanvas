@@ -85,6 +85,7 @@ func (s ScreenshotSource) Run(ctx context.Context, c *core.Collector) error {
 		go func(base string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer core.Recover(c)
 			if ctx.Err() != nil {
 				return
 			}
@@ -163,6 +164,7 @@ func Capture(ctx context.Context, url string) (string, error) {
 		f = &captureFlight{done: make(chan struct{})}
 		flights[out] = f
 		go func() {
+			defer core.Recover(nil)
 			defer func() {
 				flightMu.Lock()
 				delete(flights, out)
